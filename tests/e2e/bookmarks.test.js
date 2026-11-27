@@ -9,7 +9,7 @@ import {
     createSpace,
     waitForCondition
 } from './helpers/extension-helper.js';
-import { delay, takeScreenshotOnFailure, logTestStep } from './helpers/test-utils.js';
+import { takeScreenshotOnFailure, logTestStep, waitForNewestTabInSpace, waitForQuiet } from './helpers/test-utils.js';
 
 async function getVisiblePinnedCount(sidebarPage) {
     return sidebarPage.evaluate(() => {
@@ -123,7 +123,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up new tab
                 await sidebarPage.close();
@@ -162,7 +162,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                     targetTab.dispatchEvent(event);
 
                     // Wait for context menu to appear
-                    await new Promise(r => setTimeout(r, 500));
+                    for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                        await new Promise(r => setTimeout(r, 25));
 
                     // Find and click "Pin Tab" option
                     const menuItems = document.querySelectorAll('.context-menu-item');
@@ -209,7 +210,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up new tab
                 await sidebarPage.close();
@@ -241,7 +242,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                             clientY: rect.y + 5
                         })
                     );
-                    await new Promise(r => setTimeout(r, 500));
+                    for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                        await new Promise(r => setTimeout(r, 25));
 
                     let pinClicked = false;
                     for (const item of document.querySelectorAll('.context-menu-item')) {
@@ -253,7 +255,11 @@ describe('Bookmarks and Pinned Tabs', () => {
                     }
                     if (!pinClicked) return { success: false, reason: 'Pin Tab not found' };
 
-                    await new Promise(r => setTimeout(r, 2000));
+                    // The pinned tab is drawn once the pin has been saved. A favorite left by an earlier test
+                    // is already there, so wait for the row with an open tab, as the lookup below does.
+                    const justPinned = '[data-tab-type="pinned"] .tab[data-tab-id]:not(.bookmark-only)';
+                    for (let i = 0; i < 200 && !document.querySelector(justPinned); i++)
+                        await new Promise(r => setTimeout(r, 25));
 
                     // Now find the pinned tab and unpin it
                     let pinnedTab = null;
@@ -280,7 +286,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                             clientY: rect2.y + 5
                         })
                     );
-                    await new Promise(r => setTimeout(r, 500));
+                    for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                        await new Promise(r => setTimeout(r, 25));
 
                     for (const item of document.querySelectorAll('.context-menu-item')) {
                         if (item.textContent.trim() === 'Unpin Tab') {
@@ -291,7 +298,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { success: false, reason: 'Unpin Tab not found in context menu' };
                 });
 
-                await delay(2000);
+                await waitForQuiet(sidebarPage);
 
                 expect(result).toEqual({ success: true, action: 'unpinned' });
                 await waitForVisiblePinnedCount(sidebarPage, initialPinned);
@@ -339,7 +346,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page to ensure at least one tab exists
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -502,7 +509,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 el.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
                 el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 }));
             });
-            await delay(500);
+            await waitForQuiet(sidebarPage, 500);
             expect(await sidebarPage.$(selector)).not.toBeNull();
             const exists = await sidebarPage.evaluate(async id => {
                 try {
@@ -566,7 +573,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up the new tab
                 await sidebarPage.close();
@@ -618,7 +625,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                             clientY: rect.y + rect.height / 2
                         })
                     );
-                    await new Promise(r => setTimeout(r, 500));
+                    for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                        await new Promise(r => setTimeout(r, 25));
 
                     for (const item of document.querySelectorAll('.context-menu-item')) {
                         if (item.textContent.trim() === 'Pin Tab') {
@@ -733,12 +741,12 @@ describe('Bookmarks and Pinned Tabs', () => {
                 await testPage1.goto(`https://www.example.com/?sidecove-count=${runId}-1`, {
                     waitUntil: 'domcontentloaded'
                 });
-                await delay(500);
+                await waitForNewestTabInSpace(sidebarPage);
                 const testPage2 = await browser.newPage();
                 await testPage2.goto(`https://www.example.com/?sidecove-count=${runId}-2`, {
                     waitUntil: 'domcontentloaded'
                 });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up both tabs
                 await sidebarPage.close();
@@ -778,7 +786,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                                     clientY: rect.y + 5
                                 })
                             );
-                            await new Promise(r => setTimeout(r, 500));
+                            for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                                await new Promise(r => setTimeout(r, 25));
 
                             for (const item of document.querySelectorAll('.context-menu-item')) {
                                 if (item.textContent.trim() === 'Pin Tab') {
@@ -947,7 +956,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page and pin it to ensure both sections have content
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -972,7 +981,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                                     clientY: rect.y + 5
                                 })
                             );
-                            await new Promise(r => setTimeout(r, 500));
+                            for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                                await new Promise(r => setTimeout(r, 25));
 
                             for (const item of document.querySelectorAll('.context-menu-item')) {
                                 if (item.textContent.trim() === 'Pin Tab') {
@@ -985,7 +995,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                     }
                 });
 
-                await delay(2000);
+                await waitForQuiet(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -1042,7 +1052,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page and pin it to ensure we have a pinned tab
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -1067,7 +1077,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                                     clientY: rect.y + 5
                                 })
                             );
-                            await new Promise(r => setTimeout(r, 500));
+                            for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                                await new Promise(r => setTimeout(r, 25));
 
                             for (const item of document.querySelectorAll('.context-menu-item')) {
                                 if (item.textContent.trim() === 'Pin Tab') {
@@ -1080,7 +1091,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                     }
                 });
 
-                await delay(2000);
+                await waitForQuiet(sidebarPage);
 
                 // Perform 3 sidebar close/reopen cycles and compare counts
                 const counts = [];
@@ -1128,7 +1139,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -1220,17 +1231,17 @@ describe('Bookmarks and Pinned Tabs', () => {
                 await testPage1.goto(`https://www.example.com/?sidecove-multi=${runId}-1`, {
                     waitUntil: 'domcontentloaded'
                 });
-                await delay(500);
+                await waitForNewestTabInSpace(sidebarPage);
                 const testPage2 = await browser.newPage();
                 await testPage2.goto(`https://www.example.com/?sidecove-multi=${runId}-2`, {
                     waitUntil: 'domcontentloaded'
                 });
-                await delay(500);
+                await waitForNewestTabInSpace(sidebarPage);
                 const testPage3 = await browser.newPage();
                 await testPage3.goto(`https://www.example.com/?sidecove-multi=${runId}-3`, {
                     waitUntil: 'domcontentloaded'
                 });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up all tabs
                 await sidebarPage.close();
@@ -1272,7 +1283,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                                         clientY: rect.y + 5
                                     })
                                 );
-                                await new Promise(r => setTimeout(r, 500));
+                                for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                                    await new Promise(r => setTimeout(r, 25));
 
                                 for (const item of document.querySelectorAll('.context-menu-item')) {
                                     if (item.textContent.trim() === 'Pin Tab') {
@@ -1325,10 +1337,10 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open test pages
                 const testPage1 = await browser.newPage();
                 await testPage1.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(500);
+                await waitForNewestTabInSpace(sidebarPage);
                 const testPage2 = await browser.newPage();
                 await testPage2.goto('https://www.example.com?page=wiki', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -1367,7 +1379,8 @@ describe('Bookmarks and Pinned Tabs', () => {
                                     clientY: rect.y + 5
                                 })
                             );
-                            await new Promise(r => setTimeout(r, 500));
+                            for (let i = 0; i < 200 && !document.querySelector('.context-menu-item'); i++)
+                                await new Promise(r => setTimeout(r, 25));
 
                             for (const item of document.querySelectorAll('.context-menu-item')) {
                                 if (item.textContent.trim() === 'Pin Tab') {
@@ -1381,7 +1394,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { success: false, reason: 'no visible space' };
                 });
 
-                await delay(2000);
+                await waitForQuiet(sidebarPage);
 
                 expect(pinResult).toEqual({ success: true });
                 // Reopen sidebar and check temporary count decreased
@@ -1417,7 +1430,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page to ensure tabs exist
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
@@ -1471,7 +1484,7 @@ describe('Bookmarks and Pinned Tabs', () => {
                 // Open a test page
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);

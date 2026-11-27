@@ -11,7 +11,12 @@ import {
     getBackgroundServiceWorker,
     waitForCondition
 } from './helpers/extension-helper.js';
-import { delay, takeScreenshotOnFailure, logTestStep, getElementCount } from './helpers/test-utils.js';
+import {
+    takeScreenshotOnFailure,
+    logTestStep,
+    getElementCount,
+    waitForNewestTabInSpace
+} from './helpers/test-utils.js';
 
 async function getVisiblePinnedCount(sidebarPage) {
     return sidebarPage.evaluate(() => {
@@ -213,7 +218,7 @@ describe('Keyboard Shortcuts', () => {
                 const testPage = await browser.newPage();
                 // A page of its own: the favourite an earlier test pinned stays.
                 await testPage.goto('https://www.example.com/?alt-d=command', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Reopen the sidebar so it lists the new page.
                 await sidebarPage.close();
@@ -246,7 +251,7 @@ describe('Keyboard Shortcuts', () => {
                 const testPage = await browser.newPage();
                 // A page of its own: the favourite an earlier test pinned stays.
                 await testPage.goto('https://www.example.com/?alt-d=sidebar', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to establish baseline
                 await sidebarPage.close();
@@ -280,7 +285,7 @@ describe('Keyboard Shortcuts', () => {
                 const testPage = await browser.newPage();
                 // A page of its own: the favourite an earlier test pinned stays.
                 await testPage.goto('https://www.example.com/?alt-d=toggle', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to establish baseline
                 await sidebarPage.close();
@@ -368,11 +373,28 @@ describe('Keyboard Shortcuts', () => {
                 // Type a new name
                 const testName = 'Keyboard Rename Test';
                 await sidebarPage.keyboard.type(testName);
-                await delay(500);
+                await sidebarPage.waitForFunction(
+                    name => document.querySelector('.space-name:focus')?.value === name,
+                    { timeout: 2000 },
+                    testName
+                );
 
                 // Press Enter to confirm
                 await sidebarPage.keyboard.press('Enter');
-                await delay(1500);
+                // The rename is done once the space store has the new name
+                await sidebarPage
+                    .waitForFunction(
+                        async name => {
+                            const { spaces = [] } = await chrome.runtime.sendMessage({
+                                type: 'spaceStore',
+                                action: 'get'
+                            });
+                            return spaces.some(space => space.name === name);
+                        },
+                        { polling: 50, timeout: 5000 },
+                        testName
+                    )
+                    .catch(() => {});
 
                 // Verify the name was set
                 const spaceName = await sidebarPage.evaluate(() => {
@@ -416,7 +438,7 @@ describe('Keyboard Shortcuts', () => {
                 // Open a test page to ensure at least one tab exists
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar to pick up new tab
                 await sidebarPage.close();
@@ -496,7 +518,7 @@ describe('Keyboard Shortcuts', () => {
                 // Open a test page to ensure tabs exist in sidebar
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar
                 await sidebarPage.close();
@@ -516,8 +538,11 @@ describe('Keyboard Shortcuts', () => {
                 // Press Tab multiple times and track focus changes
                 const focusSequence = [];
                 for (let i = 0; i < 5; i++) {
+                    await sidebarPage.evaluate(() => (window._previousFocus = document.activeElement));
                     await sidebarPage.keyboard.press('Tab');
-                    await delay(300);
+                    await sidebarPage
+                        .waitForFunction(() => document.activeElement !== window._previousFocus, { timeout: 1000 })
+                        .catch(() => {});
 
                     const focusInfo = await sidebarPage.evaluate(() => ({
                         tag: document.activeElement?.tagName || 'none',
@@ -558,7 +583,7 @@ describe('Keyboard Shortcuts', () => {
                 // Open a test page to ensure tabs exist
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar
                 await sidebarPage.close();
@@ -661,7 +686,11 @@ describe('Keyboard Shortcuts', () => {
                     const switcherBtn = document.querySelector('.space-switcher button, #spaceSwitcher button');
                     if (switcherBtn) switcherBtn.focus();
                 });
-                await delay(300);
+                await sidebarPage
+                    .waitForFunction(() => document.activeElement?.closest('.space-switcher, #spaceSwitcher'), {
+                        timeout: 1000
+                    })
+                    .catch(() => {});
 
                 const focused = await sidebarPage.evaluate(() => {
                     const active = document.activeElement;
@@ -687,7 +716,7 @@ describe('Keyboard Shortcuts', () => {
                 // Open a test page to ensure tabs exist
                 const testPage = await browser.newPage();
                 await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
+                await waitForNewestTabInSpace(sidebarPage);
 
                 // Close and reopen sidebar
                 await sidebarPage.close();
