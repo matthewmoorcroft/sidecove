@@ -432,13 +432,27 @@ test('the New Space form offers the 11 colours and the wheel, and creates the sp
 });
 
 test('the New Space form’s wheel opens the picker, and a custom colour is kept in the new space', async () => {
+    // A short panel: the picker must fit in it and push nothing up.
+    await page.setViewport({ width: 360, height: 560 });
     await openForm();
-    const closedHeight = await page.$eval(FORM, el => el.getBoundingClientRect().height);
-    await page.click(`${FORM} .custom-color-swatch`);
+    const tops = () =>
+        page.evaluate(() =>
+            ['#spacesList', '#addSpaceInputContainer', '#spaceSwitcher'].map(
+                selector => document.querySelector(selector).getBoundingClientRect().top
+            )
+        );
+    const closedTops = await tops();
+    await page.$eval(`${FORM} .custom-color-swatch`, el => el.click());
     await page.waitForSelector(`${FORM} .custom-color-picker`, { visible: true });
-    // Only the picker shows while it is open; the form grows to hold it.
+    // Only the picker shows while it is open, as a card over the panel: nothing moves, nothing is cut.
     expect(await page.$eval(`${FORM} .create-space-container`, el => getComputedStyle(el).display)).toBe('none');
-    expect(await page.$eval(FORM, el => el.getBoundingClientRect().height)).toBeGreaterThan(closedHeight);
+    expect(await tops()).toEqual(closedTops);
+    const card = await page.$eval(`${FORM} .custom-color-picker`, el => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, height: innerHeight };
+    });
+    expect(card.top).toBeGreaterThanOrEqual(0);
+    expect(card.bottom).toBeLessThanOrEqual(card.height);
     await page.click(`${FORM} .custom-color-hex`, { clickCount: 3 });
     await page.keyboard.type('#6A4C93');
     await page.click(`${FORM} .custom-color-back`);
@@ -447,6 +461,7 @@ test('the New Space form’s wheel opens the picker, and a custom colour is kept
     await createSpace('Custom test');
     await waitForStored('purple', '#6a4c93');
     await panelBackground(rgb(readableSurface('#6a4c93', 'light')));
+    await page.setViewport({ width: 360, height: 800 });
 });
 
 test('the New Space form starts on a colour no space uses, and closing the picker returns to the colours', async () => {

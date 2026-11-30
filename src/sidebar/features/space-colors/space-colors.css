@@ -175,9 +175,32 @@
     display: flex;
 }
 
-/* In the form the picker is as wide as the form, centred. The form grows to hold it. */
+/* In the New Space form the picker is a card over the bottom of the panel. The form keeps its
+   height, so opening the picker moves nothing, and the card scrolls if the panel is short. */
+.add-space-input-container.color-chooser {
+    position: relative;
+}
+
+/* Above the tab list, whose own layers would otherwise take the card's clicks. */
 .add-space-input-container.color-chooser.picking {
-    height: auto;
+    z-index: 5;
+}
+
+.add-space-input-container.color-chooser > .custom-color-picker {
+    position: absolute;
+    z-index: 3;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 10px;
+    background: #fff;
+    color: #333;
+    box-shadow:
+        0 8px 28px rgba(0, 0, 0, 0.18),
+        0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
 .custom-color-head {
@@ -341,7 +364,8 @@
         border-color: rgba(255, 255, 255, 0.5);
     }
 
-    .space-color-popover {
+    .space-color-popover,
+    .add-space-input-container.color-chooser > .custom-color-picker {
         background: #2a2a2a;
         color: #eceff1;
         box-shadow:
