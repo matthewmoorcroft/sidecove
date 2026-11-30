@@ -1062,6 +1062,70 @@ describe('space icons and the chip strip', () => {
         await page.keyboard.press('Escape');
     });
 
+    test("right-clicking the space itself opens the same menu as its chip, and leaves the name's own menu while it is edited", async () => {
+        const menuLabels = () =>
+            page.$$eval('#tab-context-menu > .context-menu-item', items => items.map(el => el.firstChild.textContent));
+        // Dispatches a right-click on `selector` and reports whether Sidecove took it over.
+        const rightClick = selector =>
+            page.$eval(selector, el => {
+                const r = el.getBoundingClientRect();
+                const event = new MouseEvent('contextmenu', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: r.left + 4,
+                    clientY: r.top + 4
+                });
+                el.dispatchEvent(event);
+                return event.defaultPrevented;
+            });
+        const pick = label =>
+            page.evaluate(
+                label =>
+                    [...document.querySelectorAll('#tab-context-menu .context-menu-item')]
+                        .find(el => el.firstChild.textContent === label)
+                        .click(),
+                label
+            );
+
+        // Right-click on the icon, the empty part of the header and the name each open the menu.
+        const chipMenu = ['Change Space Icon…', 'Rename Space…', 'Theme Color', 'New Folder', 'Delete Space'];
+        for (const selector of ['.space.active .space-header', '.space.active .space-icon-button']) {
+            expect(await rightClick(selector)).toBe(true);
+            await page.waitForSelector('#tab-context-menu');
+            expect(await menuLabels()).toEqual(chipMenu);
+            // A click elsewhere closes the menu.
+            await page.$eval('#sidebar-container', el => el.click());
+            await page.waitForFunction(() => !document.getElementById('tab-context-menu'), { polling: 100 });
+        }
+        expect(await rightClick('.space.active .space-name')).toBe(true);
+        await page.waitForSelector('#tab-context-menu');
+        expect(await menuLabels()).toEqual(chipMenu);
+
+        // Rename Space… puts the name in edit; the browser's own text menu then stays for it.
+        await pick('Rename Space…');
+        await page.waitForFunction(
+            () => document.activeElement === document.querySelector('.space.active .space-name'),
+            { polling: 100 }
+        );
+        await page.$eval('.space.active .space-header', header =>
+            header.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2 }))
+        );
+        expect(await rightClick('.space.active .space-name')).toBe(false);
+        await page.evaluate(() => document.activeElement.blur());
+
+        // Theme Color and Change Space Icon… open at the header, as from the chip.
+        await rightClick('.space.active .space-header');
+        await page.waitForSelector('#tab-context-menu');
+        await pick('Theme Color');
+        await page.waitForSelector('#spaceColorPopover', { visible: true });
+        await page.evaluate(() => document.getElementById('spaceColorPopover')?.remove());
+        await rightClick('.space.active .space-header');
+        await page.waitForSelector('#tab-context-menu');
+        await pick('Change Space Icon…');
+        await page.waitForSelector('#spaceIconPicker .space-icon-choice');
+        await page.keyboard.press('Escape');
+    });
+
     test('with the Names setting, chips keep their full names; the strip scrolls and fades the edge that has more chips', async () => {
         // Switching spaces above activated another tab; scroll events need the panel in front.
         await page.bringToFront();

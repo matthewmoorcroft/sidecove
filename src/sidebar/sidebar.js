@@ -42,6 +42,7 @@ import { ChromeHelper } from './chrome-helper.js';
 import { paintSpaceColor, setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupSpaceColorMenu } from './features/space-colors/space-color-menu.js';
 import { showSpaceColorPopover } from './features/space-colors/space-color-popover.js';
+import { spaceMenuEntries, attachSpaceHeaderMenu } from './features/space-menu/space-menu.js';
 import { newSpaceChoice } from './features/space-colors/new-space-colors.js';
 import { applySpaceColor } from './features/space-colors/apply-space-color.js';
 import { watchArcImportRequests } from '../shared/arc-import-request.js';
@@ -854,6 +855,9 @@ function createSpaceElement(space) {
 
     // Set up space name input
     const nameInput = spaceElement.querySelector('.space-name');
+    attachSpaceHeaderMenu(spaceElement.querySelector('.space-header'), nameInput, (x, y) =>
+        showSpaceMenu(space, iconButton, x, y)
+    );
     nameInput.value = space.name;
     let spaceEditSession = null;
     nameInput.addEventListener('focus', () => {
@@ -1143,7 +1147,7 @@ async function updateSpaceSwitcher() {
         });
         button.addEventListener('contextmenu', event => {
             event.preventDefault();
-            showSpaceChipMenu(space, button, event.clientX, event.clientY);
+            showSpaceMenu(space, button, event.clientX, event.clientY);
         });
 
         // --- Drag Event Listeners for Buttons ---
@@ -1197,29 +1201,19 @@ async function updateSpaceSwitcher() {
     revealActiveSpaceChip();
 }
 
-// As in Arc, right-clicking a space's chip offers the space's own actions. Renaming and a new
-// folder happen in the space itself, so those switch to it first.
-function showSpaceChipMenu(space, chip, x, y) {
-    const spaceElement = () => getSpaceElement(space.id);
-    const inSpace = async action => {
-        if (space.id !== activeSpaceId) await setActiveSpace(space.id);
-        action(spaceElement());
-    };
+// As in Arc, right-clicking a space's chip or the space itself offers the space's own actions.
+function showSpaceMenu(space, anchor, x, y) {
     showMenu(
         x,
         y,
-        [
-            { label: 'Change Space Icon…', action: () => showSpaceIconPicker(space, chip) },
-            {
-                label: 'Rename Space…',
-                action: () => inSpace(element => element?.querySelector('.space-name')?.select())
-            },
-            { label: 'Theme Color', action: () => showSpaceColorPopover(space, x, y) },
-            'separator',
-            { label: 'New Folder', action: () => inSpace(element => element && createNewFolder(element)) },
-            'separator',
-            { label: 'Delete Space', action: () => spaceElement()?.querySelector('.delete-space-btn')?.click() }
-        ],
+        spaceMenuEntries(space, anchor, x, y, {
+            setActiveSpace,
+            getActiveSpaceId: () => activeSpaceId,
+            getSpaceElement,
+            createNewFolder,
+            showSpaceIconPicker,
+            showSpaceColorPopover
+        }),
         'tab-context-menu'
     );
 }
