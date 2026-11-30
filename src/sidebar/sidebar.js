@@ -41,8 +41,12 @@ import { initSidebarTour } from './tour/sidebar-tour.js';
 import { ChromeHelper } from './chrome-helper.js';
 import { paintSpaceColor, setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupSpaceColorMenu } from './features/space-colors/space-color-menu.js';
+import { showSpaceColorPopover } from './features/space-colors/space-color-popover.js';
+import { spaceMenuEntries, attachSpaceHeaderMenu } from './features/space-menu/space-menu.js';
+import { newSpaceChoice } from './features/space-colors/new-space-colors.js';
 import { applySpaceColor } from './features/space-colors/apply-space-color.js';
-import { PALETTE, paletteChoice, spaceLook } from './features/space-colors/space-palette.js';
+import { watchArcImportRequests } from '../shared/arc-import-request.js';
+import { spaceLook } from './features/space-colors/space-palette.js';
 import {
     applyColorOverrides as applyColorOverridesFrom,
     colorOverridesChanged
@@ -747,6 +751,8 @@ async function initSidebar() {
         scheduleStoredSpacesRefresh();
     });
     await offerTabGroupImport();
+    // The setup guide's Import from Arc button.
+    await watchArcImportRequests(showArcImport);
 }
 function scheduleStoredSpacesRefresh() {
     refreshCoordinator.invalidateSpaces();
@@ -800,6 +806,14 @@ async function getListedTabs(spaceId) {
     };
 }
 
+const showArcImport = () =>
+    openArcImport({
+        container: document.getElementById('sidebar-container'),
+        adoptSpaces: next => adoptStoredSpaces(next),
+        showSpace: id => setActiveSpace(id),
+        whenSaved: () => pendingSpaceSaves
+    });
+
 function createSpaceElement(space) {
     Logger.log('Creating space element for:', space.id);
     const spaceElement = spaceTemplate.content.cloneNode(true);
@@ -841,6 +855,9 @@ function createSpaceElement(space) {
 
     // Set up space name input
     const nameInput = spaceElement.querySelector('.space-name');
+    attachSpaceHeaderMenu(spaceElement.querySelector('.space-header'), nameInput, (x, y) =>
+        showSpaceMenu(space, iconButton, x, y)
+    );
     nameInput.value = space.name;
     let spaceEditSession = null;
     nameInput.addEventListener('focus', () => {
@@ -928,13 +945,7 @@ function createSpaceElement(space) {
         newFolder: () => createNewFolder(spaceContainer),
         getSpaceBookmarkFolder,
         deleteSpace,
-        importFromArc: () =>
-            openArcImport({
-                container: document.getElementById('sidebar-container'),
-                adoptSpaces: next => adoptStoredSpaces(next),
-                showSpace: id => setActiveSpace(id),
-                whenSaved: () => pendingSpaceSaves
-            })
+        importFromArc: showArcImport
     });
 
     // Load tabs
@@ -1136,7 +1147,7 @@ async function updateSpaceSwitcher() {
         });
         button.addEventListener('contextmenu', event => {
             event.preventDefault();
-            showSpaceChipMenu(space, button, event.clientX, event.clientY);
+            showSpaceMenu(space, button, event.clientX, event.clientY);
         });
 
         // --- Drag Event Listeners for Buttons ---
@@ -1190,38 +1201,19 @@ async function updateSpaceSwitcher() {
     revealActiveSpaceChip();
 }
 
-// As in Arc, right-clicking a space's chip offers the space's own actions. Renaming and a new
-// folder happen in the space itself, so those switch to it first.
-function showSpaceChipMenu(space, chip, x, y) {
-    const spaceElement = () => getSpaceElement(space.id);
-    const inSpace = async action => {
-        if (space.id !== activeSpaceId) await setActiveSpace(space.id);
-        action(spaceElement());
-    };
-    const setColor = color => {
-        const select = spaceElement()?.querySelector('.space-color-select');
-        if (!select) return;
-        select.value = color;
-        select.dispatchEvent(new Event('change'));
-    };
+// As in Arc, right-clicking a space's chip or the space itself offers the space's own actions.
+function showSpaceMenu(space, anchor, x, y) {
     showMenu(
         x,
         y,
-        [
-            { label: 'Change Space Icon…', action: () => showSpaceIconPicker(space, chip) },
-            {
-                label: 'Rename Space…',
-                action: () => inSpace(element => element?.querySelector('.space-name')?.select())
-            },
-            {
-                label: 'Theme Color',
-                submenu: PALETTE.map(colour => ({ label: colour.label, action: () => setColor(colour.name) }))
-            },
-            'separator',
-            { label: 'New Folder', action: () => inSpace(element => element && createNewFolder(element)) },
-            'separator',
-            { label: 'Delete Space', action: () => spaceElement()?.querySelector('.delete-space-btn')?.click() }
-        ],
+        spaceMenuEntries(space, anchor, x, y, {
+            setActiveSpace,
+            getActiveSpaceId: () => activeSpaceId,
+            getSpaceElement,
+            createNewFolder,
+            showSpaceIconPicker,
+            showSpaceColorPopover
+        }),
         'tab-context-menu'
     );
 }
@@ -4007,7 +3999,7 @@ async function createNewSpace() {
         const spaceNameInput = document.getElementById('newSpaceName');
         const spaceColorSelect = document.getElementById('spaceColor');
         const spaceName = spaceNameInput.value.trim();
-        const { color: spaceColor, shade } = paletteChoice(spaceColorSelect.value) ?? paletteChoice('grey');
+        const { color: spaceColor, shade } = newSpaceChoice(spaceColorSelect);
 
         if (!spaceName || spaces.some(space => space.name.toLowerCase() === spaceName.toLowerCase())) {
             const errorPopup = document.createElement('div');
