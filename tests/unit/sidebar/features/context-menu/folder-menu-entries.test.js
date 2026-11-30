@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { folderMoveEntries } from '../../../../../src/sidebar/features/context-menu/folder-menu-entries.js';
+import {
+    folderMoveEntries,
+    folderRenameEntries
+} from '../../../../../src/sidebar/features/context-menu/folder-menu-entries.js';
 
 const spaces = [
     { id: 'a', name: 'Home', icon: '🏠' },
@@ -30,4 +33,20 @@ test('choosing a space hands that space to onMove', () => {
 
 test('with no other space there is no entry', () => {
     assert.deepEqual(folderMoveEntries({ spaces: [spaces[0]], currentSpaceId: 'a', onMove: () => {} }), []);
+});
+
+test('a folder menu offers Rename Folder, worded like Rename Tab, and runs onRename', () => {
+    let renamed = 0;
+    const entries = folderRenameEntries({ folderId: '42', onRename: () => renamed++ });
+    assert.deepEqual(
+        entries.map(({ label }) => label),
+        ['Rename Folder']
+    );
+    entries[0].action();
+    assert.equal(renamed, 1);
+});
+
+test('a folder with no bookmark yet, or no rename action, has no Rename Folder entry', () => {
+    assert.deepEqual(folderRenameEntries({ folderId: undefined, onRename: () => {} }), []);
+    assert.deepEqual(folderRenameEntries({ folderId: '42' }), []);
 });

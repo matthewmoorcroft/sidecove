@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Rename a folder from its right-click menu.** A folder's menu now starts with **Rename Folder**, worded like a tab's **Rename Tab**. It opens the same name box as double-clicking the folder's name, with the name selected: Enter saves it, Escape keeps the old one. Until now the only way was to double-click the name quickly enough. No new permissions.
+
 ## 1.4.1
 
 Sidecove can now import your spaces, pinned tabs and folders from Arc, offers 11 space colours and a colour picker for any other colour, and has a setting that lets links from a pinned tab open as new pinned tabs. Its own settings page and setup guide now show in the tab list, duplicating a favorite gives an ordinary tab, closing a duplicated tab closes only that tab, and a number of rare mistakes with windows, archiving and restarts are fixed. No new permissions.

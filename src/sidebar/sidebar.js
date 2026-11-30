@@ -14,7 +14,7 @@ import { setupNavButtons } from './features/nav-buttons/nav-buttons.js';
 import { markOtherWindowRow } from './features/all-windows/other-window-mark.js';
 import { createOpenHere } from './features/all-windows/open-here.js';
 import { moveToSpaceEntries } from './features/context-menu/space-menu-entries.js';
-import { folderMoveEntries } from './features/context-menu/folder-menu-entries.js';
+import { folderMoveEntries, folderRenameEntries } from './features/context-menu/folder-menu-entries.js';
 import { followFolderMove } from './features/folder-move/follow-folder.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
@@ -4704,6 +4704,18 @@ function setupFolderContextMenu(folderElement, space, item = null) {
         const spaceElement = folderElement.closest('.space');
         const spaceFolder = await getSpaceBookmarkFolder(space);
         const folderId = folderElement.dataset.bookmarkId;
+        // The same inline editor a double-click on the folder's name opens.
+        appendMenuEntries(
+            contextMenu,
+            folderRenameEntries({
+                folderId,
+                onRename: () =>
+                    folderElement
+                        .querySelector(':scope > .folder-header')
+                        ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+            }),
+            contextMenu
+        );
         if (folderId && (await canCreateFolder(spaceFolder.id, folderId))) {
             const newFolderOption = document.createElement('div');
             newFolderOption.classList.add('context-menu-item');
