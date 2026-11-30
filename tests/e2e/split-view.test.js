@@ -224,4 +224,88 @@ test('a tab can be split with a new tab, which joins the same space beside it', 
     expect(await splitIdOf(created)).toBe(await splitIdOf(ids.one));
     expect(await splitIdOf(ids.one)).not.toBe(-1);
     expect(Math.abs(after.indexOf(created) - after.indexOf(ids.one))).toBe(1);
+    // Clean up the split so later tests start from unsplit tabs.
+    await page.evaluate(async id => {
+        const tab = await chrome.tabs.get(id);
+        if (tab.splitViewId !== -1) await chrome.tabs.unsplit(tab.splitViewId);
+    }, ids.one);
+    await waitForNoPair();
+});
+
+test('a split view created directly in Chrome brings its two tabs together and highlights both when active', async () => {
+    if (!supported) return;
+    // Split ids.one and ids.four directly via Chrome (non-adjacent in Sidecove, separated by two & three).
+    await page.evaluate(
+        async (a, b) => {
+            const tabA = await chrome.tabs.get(a);
+            await chrome.tabs.move(b, { index: tabA.index + 1 });
+            await chrome.tabs.createSplit([a, b]);
+            await chrome.tabs.update(a, { active: true });
+        },
+        ids.one,
+        ids.four
+    );
+
+    await waitForPair(ids.one, ids.four);
+    await page.waitForFunction(
+        (a, b) => {
+            const rowA = document.querySelector(`.space.active .tab[data-tab-id="${a}"]`);
+            const rowB = document.querySelector(`.space.active .tab[data-tab-id="${b}"]`);
+            return Boolean(rowA?.classList.contains('active') && rowB?.classList.contains('split-active'));
+        },
+        { polling: 100, timeout: 10000 },
+        ids.one,
+        ids.four
+    );
+
+    // Switching focus to the other half flips active / split-active across the pair.
+    await page.evaluate(id => chrome.tabs.update(id, { active: true }), ids.four);
+    await page.waitForFunction(
+        (a, b) => {
+            const rowA = document.querySelector(`.space.active .tab[data-tab-id="${a}"]`);
+            const rowB = document.querySelector(`.space.active .tab[data-tab-id="${b}"]`);
+            return Boolean(rowB?.classList.contains('active') && rowA?.classList.contains('split-active'));
+        },
+        { polling: 100, timeout: 10000 },
+        ids.one,
+        ids.four
+    );
+
+    // Switching to an ordinary tab clears split-active from both halves.
+    await page.evaluate(id => chrome.tabs.update(id, { active: true }), ids.two);
+    await page.waitForFunction(() => !document.querySelector('.space.active .tab.split-active'), {
+        polling: 100,
+        timeout: 10000
+    });
+});
+
+test('a new tab opened straight into a split view from Chrome lands beside its partner as a pair', async () => {
+    if (!supported) return;
+    const createdId = await page.evaluate(
+        async (base, partnerId) => {
+            const { id: windowId } = await chrome.windows.getCurrent();
+            const created = await chrome.tabs.create({
+                url: `${base}/chrome-split-new`,
+                splitWithTabId: partnerId,
+                windowId,
+                active: true
+            });
+            return created.id;
+        },
+        base,
+        ids.two
+    );
+    await waitForPair(ids.two, createdId);
+    await page.waitForFunction(
+        (a, b) => {
+            const rowA = document.querySelector(`.space.active .tab[data-tab-id="${a}"]`);
+            const rowB = document.querySelector(`.space.active .tab[data-tab-id="${b}"]`);
+            return Boolean(
+                rowA && rowB && (rowA.classList.contains('split-active') || rowB.classList.contains('split-active'))
+            );
+        },
+        { polling: 100, timeout: 10000 },
+        ids.two,
+        createdId
+    );
 });

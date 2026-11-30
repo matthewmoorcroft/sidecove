@@ -13,6 +13,7 @@ import { sections, ownerOf, updateNativePinSection, spaceForActivation } from '.
 import { hideTabs, showTabs } from './hidden-tabs.js';
 import { importSpaces } from './import-spaces.js';
 import { forNewSession, forSnapshot, noteReopened, noteRestarted, restoreRecordFor } from './restore-records.js';
+import { alignSplitInSpaces } from './split-pair-sync.js';
 import { Logger } from './logger.js';
 export { tabIds, ownerOf } from './space-membership.js';
 // Moved to space-patch.js; still exported from here for the panels and tests that import it.
@@ -145,6 +146,16 @@ export class SpaceStore {
         for (const space of this.spaces)
             for (const key of sections) space[key] = (space[key] || []).filter(id => valid.has(id));
         for (const tab of filedAtStart(this, live)) this.track(tab, { created: true });
+        // Keep any pre-existing Chrome split-view pairs adjacent in their space's list.
+        const byId = new Map(live.map(t => [t.id, t]));
+        const seenSplits = new Set();
+        for (const tab of live) {
+            if (!Number.isInteger(tab.splitViewId) || tab.splitViewId === -1) continue;
+            const key = `${tab.windowId}:${tab.splitViewId}`;
+            if (seenSplits.has(key)) continue;
+            seenSplits.add(key);
+            alignSplitInSpaces(this.spaces, byId, tab.splitViewId, { windowId: tab.windowId });
+        }
         this.initialized = true;
         await this.persist();
     }

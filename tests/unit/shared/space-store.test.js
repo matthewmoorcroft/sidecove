@@ -1084,3 +1084,46 @@ test('a hidden tab pinned in the meantime comes back with the pinned tabs', asyn
     assert.deepEqual(local.spaces[0].temporaryTabs, [1, 4]);
     assert.deepEqual(local.spaces[0].pinnedTabs, [3]);
 });
+
+test('a split view created from Chrome brings non-adjacent tabs together in their space', async () => {
+    tabs.push(
+        { id: 3, windowId: 1, index: 1, url: 'https://three.test/', groupId: -1 },
+        { id: 4, windowId: 1, index: 2, url: 'https://four.test/', groupId: -1 }
+    );
+    tabs[0].index = 0;
+    local.spaces[0].temporaryTabs = [1, 3, 4];
+    const store = new SpaceStore();
+    store.install();
+    await store.dispatch({ action: 'get' });
+
+    // Chrome splits tab 1 and tab 4 (putting 4 at index 1 beside 1), while tab 3 sits between them in Sidecove.
+    tabs[0].splitViewId = 42;
+    tabs[3].index = 1;
+    tabs[2].index = 2;
+    tabs[3].splitViewId = 42;
+    chrome.tabs.onUpdated.emit(4, { splitViewId: 42 }, tabs[3]);
+    await store.run(() => {});
+
+    assert.deepEqual(local.spaces[0].temporaryTabs, [1, 4, 3]);
+});
+
+test('a new tab Chrome creates directly into a split view lands beside its partner', async () => {
+    tabs.push(
+        { id: 3, windowId: 1, index: 1, url: 'https://three.test/', groupId: -1 },
+        { id: 4, windowId: 1, index: 2, url: 'https://four.test/', groupId: -1 }
+    );
+    tabs[0].index = 0;
+    local.spaces[0].temporaryTabs = [1, 3, 4];
+    const store = new SpaceStore();
+    store.install();
+    await store.dispatch({ action: 'get' });
+
+    // Chrome opens tab 5 straight into a split with tab 1 (at index 1).
+    tabs[0].splitViewId = 88;
+    const splitTab = { id: 5, windowId: 1, index: 1, url: 'https://five.test/', groupId: -1, splitViewId: 88 };
+    tabs.push(splitTab);
+    chrome.tabs.onCreated.emit(splitTab);
+    await store.run(() => {});
+
+    assert.deepEqual(local.spaces[0].temporaryTabs, [1, 5, 3, 4]);
+});

@@ -1538,10 +1538,16 @@ h3 {
     color: rgba(0, 0, 0, 0.8);
 }
 
-/* Split view: the two rows of a pair read as one block, framed on the left. */
+/* Split view: the two rows of a pair read as one joined block with a clear frame and inner
+   divider. When either half is active, both halves are visible on screen, so the whole pair
+   lifts together while the focused half keeps the crisp active highlight. */
 .tab.split-first,
 .tab.split-second {
-    box-shadow: inset 3px 0 0 var(--space-bg-color-dark, rgba(0, 0, 0, 0.35));
+    --split-border-color: color-mix(in srgb, var(--space-bg-color-dark, #8a8a8a) 45%, rgba(0, 0, 0, 0.25));
+    background: color-mix(in srgb, var(--space-bg-color, #ccc) 82%, white);
+    box-shadow:
+        inset 3px 0 0 var(--split-border-color),
+        inset 0 0 0 1px color-mix(in srgb, var(--split-border-color) 45%, transparent);
 }
 
 .tab.split-first {
@@ -1553,14 +1559,30 @@ h3 {
 .tab.split-second {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
+    border-top: 1px solid color-mix(in srgb, var(--split-border-color) 35%, transparent);
 }
 
 .tab.split-first.active,
 .tab.split-second.active {
+    background: #fff;
     box-shadow:
-        inset 3px 0 0 var(--space-bg-color-dark, rgba(0, 0, 0, 0.35)),
+        inset 3px 0 0 var(--split-border-color),
         0 1px 2px rgba(0, 0, 0, 0.06),
         0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.tab.split-first.split-active,
+.tab.split-second.split-active {
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow:
+        inset 3px 0 0 var(--split-border-color),
+        0 1px 2px rgba(0, 0, 0, 0.05),
+        0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.tab.split-first.split-active:hover,
+.tab.split-second.split-active:hover {
+    background: rgba(255, 255, 255, 0.9);
 }
 
 /* Holding a tab over the middle of another offers Split View: the right half, where the dragged
@@ -2849,6 +2871,52 @@ h3 {
     }
 
     .tab.active .tab-split-separate {
+        color: rgba(0, 0, 0, 0.6);
+    }
+
+    .tab.split-first,
+    .tab.split-second {
+        --split-border-color: rgba(255, 255, 255, 0.45);
+        background: color-mix(in srgb, var(--space-bg-color, #252d30) 88%, white);
+        box-shadow:
+            inset 3px 0 0 var(--split-border-color),
+            inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    .tab.split-second {
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .tab.split-first.active,
+    .tab.split-second.active {
+        background: #eceff1;
+        box-shadow:
+            inset 3px 0 0 rgba(0, 0, 0, 0.45),
+            0 1px 2px rgba(0, 0, 0, 0.12),
+            0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+
+    .tab.split-first.split-active,
+    .tab.split-second.split-active {
+        background: rgba(236, 239, 241, 0.8);
+        box-shadow:
+            inset 3px 0 0 rgba(0, 0, 0, 0.35),
+            0 1px 2px rgba(0, 0, 0, 0.1),
+            0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+
+    .tab.split-first.split-active:hover,
+    .tab.split-second.split-active:hover {
+        background: rgba(236, 239, 241, 0.9);
+    }
+
+    .tab.split-active .tab-title-display,
+    .tab.split-active .tab-title-input {
+        color: #000000;
+    }
+
+    .tab.split-active .tab-split-separate,
+    .tab.split-active .tab-audio {
         color: rgba(0, 0, 0, 0.6);
     }
 

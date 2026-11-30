@@ -130,7 +130,13 @@ import { createTabActivationHandler } from './features/tab-activation/tab-activa
 import { createSplitView } from './features/split-view/split-view.js';
 import { createSplitDrop } from './features/split-view/split-drop.js';
 import { placeNextTo } from './features/split-view/split-logic.js';
-import { markSplitMember, markSplitRows, rowsOf, splitRowsOf } from './features/split-view/split-rows.js';
+import {
+    markSplitMember,
+    markSplitRows,
+    rowsOf,
+    splitRowsOf,
+    syncSplitActiveState
+} from './features/split-view/split-rows.js';
 import { openArcImport } from './features/arc-import/arc-import-panel.js';
 import { wireSpaceOptionsMenu } from './features/space-options/space-options-menu.js';
 import { BookmarkUtils } from '../shared/bookmark-utils.js';
@@ -460,7 +466,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         closeFocus.trackTab(tab);
         handleTabUpdate(tabId, changeInfo, tab);
-        if (changeInfo.splitViewId !== undefined) scheduleListRedraw(50);
+        if (changeInfo.splitViewId !== undefined) {
+            // Re-read spaces from the worker too, in case Chrome split two tabs that were not
+            // adjacent in Sidecove's list and the worker moved them together.
+            spaceRequest('get')
+                .then(next => adoptStoredSpaces(next))
+                .catch(error => Logger.warn('Could not sync split pair order:', error))
+                .finally(() => scheduleListRedraw(50));
+        }
         if (tab.pinned || changeInfo.pinned !== undefined) updatePinnedFavicons(); // Update favicons when a tab is pinned/unpinned
     });
     chrome.tabs.onRemoved.addListener(handleTabRemove);
@@ -2881,7 +2894,7 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
     });
     pinnedContainer.appendChild(pinnedFragment);
     tempContainer.appendChild(tempFragment);
-    if (splitView.supported) markSplitRows(tempContainer, tabId => splitView.separate(tabId));
+    markSplitRows(tempContainer, splitView.supported ? tabId => splitView.separate(tabId) : null);
     const spaceElement = pinnedContainer.closest('.space');
     if (spaceElement) spaceElement.dataset.bookmarkTreeUnavailable = treeAvailable ? 'false' : 'true';
     return true;
@@ -3429,6 +3442,7 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
             } else {
                 // It's a regular tab, just activate it
                 tabElement.classList.add('active');
+                syncSplitActiveState(document, tabElement);
                 await Utils.focusTab(tab.id);
                 // Store last active tab for the space
                 const space = ownerOf(spaces, tab.id);

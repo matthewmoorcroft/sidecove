@@ -29,9 +29,11 @@
         color: var(--dark-text-muted);
     }
 
-    /* The active tab is the light row, so its name keeps the light field. */
+    /* The active tab (and its visible split partner) are light rows, so their names keep the light field. */
     #sidebar-container .tab.active .tab-title-input,
-    #sidebar-container .tab.active .tab-title-input:focus {
+    #sidebar-container .tab.active .tab-title-input:focus,
+    #sidebar-container .tab.split-active .tab-title-input,
+    #sidebar-container .tab.split-active .tab-title-input:focus {
         background-color: rgba(255, 255, 255, 0.5);
         box-shadow: none;
     }
@@ -86,12 +88,16 @@
     }
 
     #sidebar-container .tab.active .tab-close,
-    #sidebar-container .tab.active .tab-remove {
+    #sidebar-container .tab.active .tab-remove,
+    #sidebar-container .tab.split-active .tab-close,
+    #sidebar-container .tab.split-active .tab-remove {
         color: rgba(0, 0, 0, 0.6);
     }
 
     #sidebar-container .tab.active .tab-close:hover,
-    #sidebar-container .tab.active .tab-remove:hover {
+    #sidebar-container .tab.active .tab-remove:hover,
+    #sidebar-container .tab.split-active .tab-close:hover,
+    #sidebar-container .tab.split-active .tab-remove:hover {
         background-color: rgba(0, 0, 0, 0.1);
         color: rgba(0, 0, 0, 0.8);
     }

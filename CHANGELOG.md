@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Split view pairs now show clearly in the sidebar, including splits started from Chrome.** When you split two tabs from Chrome's own tab strip (or open a new tab straight into a split view), Sidecove now moves the two tabs next to each other in the space list so they render as one joined split block instead of looking like two separate tabs. When either tab of a split pair is active, both halves lift together as an active split block (with the focused half brightest), matching how both pages are on screen side by side, and the pair keeps a clear frame and inner divider in both light and dark mode. Split pairs also render their joined block on Chrome 140–154 where Chrome exposes `splitViewId` without programmatic split controls. No new permissions.
+
 ## 1.4.1
 
 Sidecove can now import your spaces, pinned tabs and folders from Arc, offers 11 space colours and a colour picker for any other colour, and has a setting that lets links from a pinned tab open as new pinned tabs. Its own settings page and setup guide now show in the tab list, duplicating a favorite gives an ordinary tab, closing a duplicated tab closes only that tab, and a number of rare mistakes with windows, archiving and restarts are fixed. No new permissions.

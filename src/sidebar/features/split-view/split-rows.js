@@ -1,6 +1,6 @@
 // Draws a split pair as one joined block: the two rows keep their own favicon, title and close
 // button (so selection, dragging and closing work as for any tab) and share a frame, with a
-// Separate button on the first row.
+// Separate button on the first row when Chrome supports unsplitting.
 import { pairRoles, splitViewIdOf } from './split-logic.js';
 import { SPLIT_VIEW_ICON } from '../../icons.js';
 
@@ -21,6 +21,25 @@ export function splitRowsOf(container) {
     }));
 }
 
+// Finds the partner row in the same split pair (an adjacent .tab carrying the same splitViewId).
+export function splitPartnerOf(tabElement) {
+    const splitId = tabElement?.dataset?.splitViewId;
+    if (!splitId) return null;
+    for (const sibling of [tabElement.previousElementSibling, tabElement.nextElementSibling]) {
+        if (sibling?.classList?.contains('tab') && sibling.dataset?.splitViewId === splitId) return sibling;
+    }
+    return null;
+}
+
+// Keeps the active split-view partner highlight in sync with the active tab row: Chrome marks
+// only one tab `active` even while both halves of a split view are on screen together, so the
+// visible partner gets `split-active` (and `split-active` is cleared when neither half is active).
+export function syncSplitActiveState(root = document, activeTab = null) {
+    root.querySelectorAll('.tab.split-active').forEach(el => el.classList.remove('split-active'));
+    const partner = splitPartnerOf(activeTab);
+    if (partner) partner.classList.add('split-active');
+}
+
 export function markSplitRows(container, onSeparate) {
     container.querySelectorAll(':scope > .tab.split-first, :scope > .tab.split-second').forEach(el => {
         el.classList.remove('split-first', 'split-second');
@@ -32,7 +51,7 @@ export function markSplitRows(container, onSeparate) {
         const role = roles[index];
         if (!role) return;
         row.classList.add(`split-${role}`);
-        if (role !== 'first') return;
+        if (role !== 'first' || !onSeparate) return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'tab-split-separate';
@@ -45,4 +64,6 @@ export function markSplitRows(container, onSeparate) {
         });
         row.insertBefore(button, row.querySelector('.tab-close'));
     });
+    const active = container.querySelector(':scope > .tab.active');
+    if (active) syncSplitActiveState(container, active);
 }
