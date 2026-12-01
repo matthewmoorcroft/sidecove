@@ -191,4 +191,42 @@ describe('one menu at a time', () => {
             expect(isSecond(menus[0])).toBe(true);
         }
     });
+
+    test('right-clicking the same item again leaves one menu', async () => {
+        for (const [selector, isOwn] of [
+            [`${folderRow(ids.outer)} > .folder-header`, isFolderMenu],
+            [`${folderRow(ids.outer)} ${rowFor('inside')}`, isTabMenu]
+        ]) {
+            await rightClick(selector);
+            await rightClickOnly(selector);
+            await page.waitForSelector('body > .context-menu .context-menu-item');
+            await new Promise(resolve => setTimeout(resolve, 500));
+            const menus = await openMenus();
+            expect(menus).toHaveLength(1);
+            expect(isOwn(menus[0])).toBe(true);
+        }
+    });
+
+    test('right-clicking empty space closes the open menu', async () => {
+        // A point below the last row of the space's list, with no row, folder or header there.
+        const point = await page.$eval('#spacesList', list => {
+            const rect = list.getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.bottom - 8 };
+        });
+        const hit = await page.evaluate(
+            ({ x, y }) => document.elementFromPoint(x, y)?.closest('.tab, .folder, .space-header, button') ?? null,
+            point
+        );
+        expect(hit).toBeNull();
+        for (const selector of [
+            `${folderRow(ids.outer)} > .folder-header`,
+            `${folderRow(ids.outer)} ${rowFor('inside')}`
+        ]) {
+            await rightClick(selector);
+            await page.mouse.click(point.x, point.y, { button: 'right' });
+            await page.waitForFunction(() => !document.querySelector('body > .context-menu'));
+            await new Promise(resolve => setTimeout(resolve, 500));
+            expect(await openMenus()).toHaveLength(0);
+        }
+    });
 });
