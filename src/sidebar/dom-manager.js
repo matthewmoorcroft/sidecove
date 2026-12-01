@@ -19,6 +19,7 @@ import { Logger } from '../shared/logger.js';
 import { setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupNewSpaceColors } from './features/space-colors/new-space-colors.js';
 import { positionSubmenu } from './features/context-menu/position-submenu.js';
+import { MENU_ID, takeMenuSlot } from './features/context-menu/menu-slot.js';
 import { fillSpaceMenuItem } from './features/context-menu/space-menu-item.js';
 import { drawSpaceIcon } from './features/space-icons/draw-space-icon.js';
 
@@ -328,10 +329,9 @@ export function appendMenuEntries(container, items, root) {
  * Show a context menu built from entries: { label, action }, { label, submenu: [...] },
  * { label, note: true } for a heading, or 'separator'. An entry may carry a space `icon`.
  */
-export function showMenu(x, y, entries, id = 'tab-context-menu') {
-    document.getElementById(id)?.remove();
+export function showMenu(x, y, entries) {
     const menu = document.createElement('div');
-    menu.id = id;
+    takeMenuSlot(menu, document);
     menu.className = 'context-menu';
     menu.style.position = 'fixed';
     menu.style.left = `${x}px`;
@@ -355,7 +355,7 @@ function addMenuItem(menu, label, action) {
     item.textContent = label;
     item.addEventListener('click', async event => {
         event.stopPropagation();
-        menu.closest('#tab-context-menu')?.remove();
+        menu.closest(`#${MENU_ID}`)?.remove();
         menu.remove();
         try {
             await action();

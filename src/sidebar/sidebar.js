@@ -15,6 +15,7 @@ import { markOtherWindowRow } from './features/all-windows/other-window-mark.js'
 import { createOpenHere } from './features/all-windows/open-here.js';
 import { moveToSpaceEntries } from './features/context-menu/space-menu-entries.js';
 import { folderMoveEntries } from './features/context-menu/folder-menu-entries.js';
+import { claimMenuEvent, takeMenuSlot } from './features/context-menu/menu-slot.js';
 import { followFolderMove } from './features/folder-move/follow-folder.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
@@ -1213,8 +1214,7 @@ function showSpaceMenu(space, anchor, x, y) {
             createNewFolder,
             showSpaceIconPicker,
             showSpaceColorPopover
-        }),
-        'tab-context-menu'
+        })
     );
 }
 
@@ -3445,7 +3445,7 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
 
     // --- Context Menu ---
     tabElement.addEventListener('contextmenu', async e => {
-        e.preventDefault();
+        claimMenuEvent(e);
         if (selection.size > 1 && selection.has(itemKey(tabElement))) {
             showBulkMenu(e.clientX, e.clientY, selectedItems());
             return;
@@ -4693,8 +4693,7 @@ async function getTabsBoundToBookmark(space, bookmarkId) {
 // Reusable function to set up folder context menu
 function setupFolderContextMenu(folderElement, space, item = null) {
     folderElement.addEventListener('contextmenu', async e => {
-        e.preventDefault();
-        e.stopPropagation();
+        claimMenuEvent(e);
         const contextMenu = document.createElement('div');
         contextMenu.classList.add('context-menu');
         contextMenu.style.position = 'fixed';
@@ -4800,6 +4799,7 @@ function setupFolderContextMenu(folderElement, space, item = null) {
         });
 
         contextMenu.appendChild(deleteOption);
+        takeMenuSlot(contextMenu, document);
         document.body.appendChild(contextMenu);
 
         // Close context menu when clicking outside
