@@ -165,10 +165,30 @@ describe('one menu at a time', () => {
     test('right-clicking a row while a folder menu is open replaces that menu', async () => {
         await rightClick(`${folderRow(ids.inner)} > .folder-header`);
         await rightClickOnly(looseRow('loose'));
-        await page.waitForSelector('#tab-context-menu');
+        await page.waitForFunction(() =>
+            [...document.querySelectorAll('body > .context-menu .context-menu-item')].some(
+                item => item.textContent.trim() === 'Copy Link'
+            )
+        );
         await new Promise(resolve => setTimeout(resolve, 500));
         const menus = await openMenus();
         expect(menus).toHaveLength(1);
         expect(isTabMenu(menus[0])).toBe(true);
+    });
+
+    test('two quick right-clicks leave the menu of the second one', async () => {
+        for (const [first, second, isSecond] of [
+            [`${folderRow(ids.inner)} > .folder-header`, looseRow('loose'), isTabMenu],
+            [looseRow('plain'), `${folderRow(ids.outer)} > .folder-header`, isFolderMenu]
+        ]) {
+            await closeMenus();
+            await rightClickOnly(first);
+            await rightClickOnly(second);
+            await page.waitForSelector('body > .context-menu .context-menu-item');
+            await new Promise(resolve => setTimeout(resolve, 500));
+            const menus = await openMenus();
+            expect(menus).toHaveLength(1);
+            expect(isSecond(menus[0])).toBe(true);
+        }
     });
 });

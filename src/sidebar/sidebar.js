@@ -15,7 +15,7 @@ import { markOtherWindowRow } from './features/all-windows/other-window-mark.js'
 import { createOpenHere } from './features/all-windows/open-here.js';
 import { moveToSpaceEntries } from './features/context-menu/space-menu-entries.js';
 import { folderMoveEntries } from './features/context-menu/folder-menu-entries.js';
-import { claimMenuEvent, takeMenuSlot } from './features/context-menu/menu-slot.js';
+import { claimMenuEvent, takeMenuSlot, watchRightClicks } from './features/context-menu/menu-slot.js';
 import { followFolderMove } from './features/folder-move/follow-folder.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
@@ -414,6 +414,7 @@ async function activatePinnedTabByURL(bookmarkUrl, targetSpaceId, spaceName, boo
 // Initialize the sidebar when the DOM is loaded
 document.addEventListener('DOMContentLoaded', async () => {
     Logger.log('DOM loaded, initializing sidebar...');
+    watchRightClicks(document);
     await applyColorOverrides();
     watchFolderIcons();
 
@@ -3445,9 +3446,9 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
 
     // --- Context Menu ---
     tabElement.addEventListener('contextmenu', async e => {
-        claimMenuEvent(e);
+        const isCurrent = claimMenuEvent(e);
         if (selection.size > 1 && selection.has(itemKey(tabElement))) {
-            showBulkMenu(e.clientX, e.clientY, selectedItems());
+            showBulkMenu(e.clientX, e.clientY, selectedItems(), isCurrent);
             return;
         }
         clearSelection();
@@ -3465,6 +3466,7 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
             otherWindow ? [] : listSpaceFoldersWithIcons(),
             otherWindow || isPinned || isBookmarkOnly ? [] : splitView.tabEntries(tab.id)
         ]);
+        if (!isCurrent()) return;
         if (otherWindow) {
             const entries = otherWindowMenuEntries({
                 muted,
@@ -3906,7 +3908,7 @@ async function pinItems(items) {
     });
 }
 
-async function showBulkMenu(x, y, elements) {
+async function showBulkMenu(x, y, elements, isCurrent = () => true) {
     // Snapshot now: the menu stays open while the rows may re-render.
     const items = elements.map(describeItem);
     const count = items.length;
@@ -3916,6 +3918,7 @@ async function showBulkMenu(x, y, elements) {
     const splitEntries = items.every(item => item.kind === 'tab' && item.tabId)
         ? await splitView.bulkEntries(items.map(item => item.tabId))
         : [];
+    if (!isCurrent()) return;
     showMenu(x, y, [
         { label: `${count} selected`, note: true },
         { label: `New Folder with ${plural(count)}`, action: () => createFolderFromItems(items) },
@@ -4693,7 +4696,7 @@ async function getTabsBoundToBookmark(space, bookmarkId) {
 // Reusable function to set up folder context menu
 function setupFolderContextMenu(folderElement, space, item = null) {
     folderElement.addEventListener('contextmenu', async e => {
-        claimMenuEvent(e);
+        const isCurrent = claimMenuEvent(e);
         const contextMenu = document.createElement('div');
         contextMenu.classList.add('context-menu');
         contextMenu.style.position = 'fixed';
@@ -4799,6 +4802,7 @@ function setupFolderContextMenu(folderElement, space, item = null) {
         });
 
         contextMenu.appendChild(deleteOption);
+        if (!isCurrent()) return;
         takeMenuSlot(contextMenu, document);
         document.body.appendChild(contextMenu);
 
