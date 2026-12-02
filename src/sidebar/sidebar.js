@@ -44,7 +44,8 @@ import { ChromeHelper } from './chrome-helper.js';
 import { paintSpaceColor, setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupSpaceColorMenu } from './features/space-colors/space-color-menu.js';
 import { showSpaceColorPopover } from './features/space-colors/space-color-popover.js';
-import { spaceMenuEntries, attachSpaceHeaderMenu } from './features/space-menu/space-menu.js';
+import { spaceMenuEntries, attachSpaceMenus } from './features/space-menu/space-menu.js';
+import { renameClosedFavorite } from './features/favorite-rename/favorite-rename.js';
 import { newSpaceChoice } from './features/space-colors/new-space-colors.js';
 import { applySpaceColor } from './features/space-colors/apply-space-color.js';
 import { watchArcImportRequests } from '../shared/arc-import-request.js';
@@ -65,7 +66,7 @@ import {
 import { createSpacePin } from '../shared/space-pin.js';
 import { SpacePatchQueue } from './space-patch-queue.js';
 import { RefreshCoordinator } from './refresh-coordinator.js';
-import { EditSessionRegistry } from './edit-sessions.js';
+import { EditSessionRegistry, disposeEditorsIn } from './edit-sessions.js';
 import { wireNewTabRow } from './features/new-tab/new-tab-row.js';
 import { wireExternalDrop } from './features/external-drop/external-drop.js';
 import { createLinkDropPosition, openDroppedLink } from './features/external-drop/link-drop-position.js';
@@ -202,14 +203,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 function disposeEditorsInElement(element) {
-    if (!element) return;
-    const dispose = node => {
-        if (node.matches?.('.tab[data-tab-id]')) editorSessions?.dispose('tab', node.dataset.tabId);
-        if (node.matches?.('.folder[data-bookmark-id]')) editorSessions?.dispose('folder', node.dataset.bookmarkId);
-        if (node.matches?.('.space[data-space-id]')) editorSessions?.dispose('space', node.dataset.spaceId);
-    };
-    dispose(element);
-    element.querySelectorAll?.('.tab[data-tab-id], .folder[data-bookmark-id], .space[data-space-id]').forEach(dispose);
+    if (editorSessions) disposeEditorsIn(editorSessions, element);
 }
 
 chrome.runtime.onMessage.addListener(message => {
@@ -857,9 +851,7 @@ function createSpaceElement(space) {
 
     // Set up space name input
     const nameInput = spaceElement.querySelector('.space-name');
-    attachSpaceHeaderMenu(menus, spaceElement.querySelector('.space-header'), (x, y) =>
-        showSpaceMenu(space, iconButton, x, y)
-    );
+    attachSpaceMenus(menus, spaceElement, (x, y) => showSpaceMenu(space, iconButton, x, y));
     nameInput.value = space.name;
     let spaceEditSession = null;
     nameInput.addEventListener('focus', () => {
@@ -3453,7 +3445,11 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
         }
         clearSelection();
         const onRename = isBookmarkOnly
-            ? null
+            ? () =>
+                  renameClosedFavorite(liveRow(tabElement) ?? tabElement, {
+                      bookmarks: chrome.bookmarks,
+                      editorSessions
+                  })
             : () =>
                   liveRow(tabElement)
                       ?.querySelector('.tab-details')

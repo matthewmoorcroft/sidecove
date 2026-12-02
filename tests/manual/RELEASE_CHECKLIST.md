@@ -28,10 +28,12 @@ never Chrome's own page menu (Back, Forward, Reload, Inspect).
 - [ ] Two rows selected with Command-click inside a folder, then a right-click on one of them:
       only the selection's menu (**New Folder with 2 Tabs** and so on).
 - [ ] A folder header, and the folder inside it: the folder menu.
-- [ ] The space header (its icon, its name, the empty part) and the space's chip at the bottom:
-      the space menu.
-- [ ] Empty parts of the panel (below the last tab, the line above **Clear**, **Clear**, **New
-      Tab**, the favorites bar, the back and reload bar): no Sidecove menu and no Chrome page menu.
+- [ ] The space header (its icon, its name, the empty part), the space's chip at the bottom and
+      empty space below the last tab: the space menu.
+- [ ] A favorite with its tab closed: **Open**, **Rename Favorite** and **Add to Favorites** each
+      work (it opens; its name changes; it shows in the top bar and stays in the space).
+- [ ] Other empty parts of the panel (the line above **Clear**, **Clear**, **New Tab**, the
+      favorites bar, the back and reload bar): no Sidecove menu and no Chrome page menu.
 - [ ] The search box and a tab name being renamed: Chrome's text menu (Copy, Paste) still shows.
 
 With a menu open, each of these closes it, and leaves no other menu open:

@@ -85,9 +85,8 @@ const TARGETS = [
     { name: "the space's chip", kind: 'space', selector: () => `#spaceSwitcher button[data-space-id="${homeId}"]` }
 ];
 
-// Places with no Sidecove menu (yet): a right-click there opens nothing and closes what is open.
+// Places with no Sidecove menu: a right-click there opens nothing and closes what is open.
 const NO_MENU = [
-    { name: 'empty space below the list', point: () => emptyListPoint() },
     { name: 'the divider above Clear', point: () => pointIn(page, '.space.active .temp-header .divider-line') },
     { name: 'the Clear button', point: () => pointIn(page, '.space.active .clean-tabs-btn') },
     { name: 'the New Tab row', point: () => pointIn(page, '.space.active .new-tab-btn') },
@@ -110,10 +109,41 @@ const NO_MENU = [
     }
 ];
 
+// Right-clicks `selector` beside the open menu, as a person would: a right-click on the menu is
+// the menu's. A long menu, such as a favorite's with no open tab, can cover the next row.
+async function rightClickBeside(selector) {
+    await page.waitForSelector(selector);
+    const point = await page.$eval(selector, row => {
+        const rect = row.getBoundingClientRect();
+        const point = { x: rect.left + Math.min(40, rect.width / 2), y: rect.top + rect.height / 2 };
+        const menu = document.querySelector('body > .context-menu')?.getBoundingClientRect();
+        if (menu && point.x >= menu.left && point.x <= menu.right && point.y >= menu.top && point.y <= menu.bottom) {
+            point.x = menu.left - rect.left > 12 ? rect.left + (menu.left - rect.left) / 2 : menu.right + 8;
+        }
+        return point;
+    });
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+    await page.waitForSelector('body > .context-menu .context-menu-item', { timeout: 3000 });
+    await sleep(500);
+}
+
+async function chooseItem(label) {
+    const point = await page.$$eval(
+        '#tab-context-menu > .context-menu-item',
+        (items, label) => {
+            const rect = items.find(item => item.firstChild.textContent.trim() === label).getBoundingClientRect();
+            return { x: rect.left + 20, y: rect.top + rect.height / 2 };
+        },
+        label
+    );
+    await page.mouse.click(point.x, point.y);
+}
+
 async function expectOnly(kind) {
     const menus = await openMenus(page);
     expect(menus).toHaveLength(1);
-    expect(MENU[kind](menus[0])).toBe(true);
+    // The labels are part of the check, so a wrong menu shows which one opened.
+    expect({ kind, labels: menus[0], right: MENU[kind](menus[0]) }).toEqual({ kind, labels: menus[0], right: true });
     expect(await openPopupCount(page)).toBe(1);
 }
 
@@ -162,6 +192,7 @@ beforeAll(async () => {
                 chrome.bookmarks.create({ parentId: parent, title, ...(url && { url }) });
             await add(parentId, 'Loose', `${base}/loose`);
             await add(parentId, 'Loose open', `${base}/loose-open`);
+            const spare = await add(parentId, 'Spare', `${base}/spare`);
             const outer = await add(parentId, 'Outer');
             await add(outer.id, 'Inside', `${base}/inside`);
             await add(outer.id, 'Opened', `${base}/opened`);
@@ -171,7 +202,7 @@ beforeAll(async () => {
             const strip = await add(parentId, 'Strip');
             await add(strip.id, 'Stripped', `${base}/stripped`);
             await chrome.storage.sync.set({ showAllOpenTabsInCollapsedFolders: true });
-            return { outer: outer.id, inner: inner.id, strip: strip.id };
+            return { outer: outer.id, inner: inner.id, strip: strip.id, spare: spare.id };
         },
         { parentId: home.bookmarkFolderId, base }
     );
@@ -251,20 +282,78 @@ describe.each(TARGETS.map((target, index) => ({ ...target, next: TARGETS[(index 
             await whileVisible(`${folderRow(ids.outer)} ${rowFor('inside')}`);
         });
 
-        test('then on empty space closes the menu', async () => {
+        test('then on empty space leaves only the space menu', async () => {
             await rightClick(page, selector());
             await rightClickAt(page, await emptyListPoint());
-            await expectNone();
+            await expectOnly('space');
             expect(await lastShowedPageMenu(page)).toBe(false);
         });
 
         test(`then on ${next.name} leaves only that menu`, async () => {
             await rightClick(page, selector());
-            await rightClick(page, next.selector());
+            await rightClickBeside(next.selector());
             await expectOnly(next.kind);
         });
     }
 );
+
+// As in Arc, empty space in the list is the space's own: it opens the menu the space header opens.
+describe('right-clicking empty space below the list', () => {
+    test('opens the space menu only, and never Chrome’s page menu', async () => {
+        await rightClickAt(page, await emptyListPoint());
+        await expectOnly('space');
+        expect(await lastShowedPageMenu(page)).toBe(false);
+    });
+
+    test('twice leaves one menu', async () => {
+        await rightClickAt(page, await emptyListPoint());
+        await rightClickAt(page, await emptyListPoint());
+        await expectOnly('space');
+    });
+
+    test('then Escape closes the menu', async () => {
+        await rightClickAt(page, await emptyListPoint());
+        await page.keyboard.press('Escape');
+        await expectNone();
+    });
+
+    test('then on a tab leaves only the tab menu', async () => {
+        await rightClickAt(page, await emptyListPoint());
+        await rightClick(page, `.space.active ${rowFor('plain')}[data-tab-id]`);
+        await expectOnly('tab');
+    });
+
+    test('offers New Folder, which adds a folder to this space', async () => {
+        const before = await page.$$eval('.space.active .folder', folders => folders.length);
+        await rightClickAt(page, await emptyListPoint());
+        await expectOnly('space');
+        await chooseItem('New Folder');
+        await page.waitForFunction(
+            count => document.querySelectorAll('.space.active .folder').length === count + 1,
+            {},
+            before
+        );
+        // Escape leaves the new folder's name as it is; the folder is then removed again.
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => document.activeElement?.blur());
+        const added = await (
+            await page.waitForFunction(
+                known =>
+                    [...document.querySelectorAll('.space.active .folder[data-bookmark-id]')]
+                        .map(folder => folder.dataset.bookmarkId)
+                        .find(id => !known.includes(id)),
+                { polling: 100 },
+                Object.values(ids)
+            )
+        ).jsonValue();
+        await page.evaluate(id => chrome.bookmarks.removeTree(id), added);
+        await page.waitForFunction(
+            count => document.querySelectorAll('.space.active .folder').length === count,
+            {},
+            before
+        );
+    });
+});
 
 describe.each(NO_MENU)('right-clicking $name', ({ point }) => {
     test('opens no menu, closes the open one, and keeps Chrome’s page menu away', async () => {
@@ -456,5 +545,96 @@ describe('text boxes keep the browser’s text menu', () => {
         expect(await openPopupCount(page)).toBe(0);
         await page.keyboard.press('Escape');
         await page.waitForFunction(selector => document.activeElement !== document.querySelector(selector), {}, input);
+    });
+});
+
+// A favorite with no open tab has a link and a name but no tab: it opens, is renamed, and goes to
+// the top bar from its menu. Each item is chosen as a person would, then the row is put back.
+describe('a favorite with no open tab', () => {
+    const spare = () => pinnedLoose('spare');
+    const notOpen = () => `${spare()}.bookmark-only`;
+
+    test('offers Open, Rename Favorite and Add to Favorites besides its link, move and removal', async () => {
+        await rightClick(page, notOpen());
+        const [labels] = await openMenus(page);
+        expect(labels).toEqual([
+            'Open',
+            'Copy Link',
+            'Rename Favorite',
+            'Add to Favorites',
+            'Move to Space',
+            'Remove Bookmark'
+        ]);
+    });
+
+    test('Open opens its page in a tab of its own row', async () => {
+        await rightClick(page, notOpen());
+        await chooseItem('Open');
+        await page.waitForSelector(`${spare()}[data-tab-id]`);
+        await expectNone();
+        const tabId = await page.$eval(`${spare()}[data-tab-id]`, row => Number(row.dataset.tabId));
+        const tab = await page.evaluate(id => chrome.tabs.get(id), tabId);
+        expect(tab.url).toBe(`${base}/spare`);
+        // Closing the tab leaves the favorite with no open tab again.
+        await page.evaluate(id => chrome.tabs.remove(id), tabId);
+        await page.waitForSelector(notOpen());
+    });
+
+    test('Rename Favorite renames its bookmark', async () => {
+        await rightClick(page, notOpen());
+        await chooseItem('Rename Favorite');
+        const input = `${notOpen()} .tab-title-input`;
+        await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
+        await page.keyboard.type('Renamed spare');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(
+            async id => (await chrome.bookmarks.get(id))[0].title === 'Renamed spare',
+            { polling: 100 },
+            ids.spare
+        );
+        await page.waitForFunction(
+            selector => document.querySelector(selector)?.textContent === 'Renamed spare',
+            {},
+            `${notOpen()} .tab-title-display`
+        );
+        // Still a favorite with no open tab: renaming opened nothing.
+        expect(await page.$(`${spare()}[data-tab-id]`)).toBeNull();
+    });
+
+    test('Escape while renaming keeps the name', async () => {
+        await rightClick(page, notOpen());
+        await chooseItem('Rename Favorite');
+        const input = `${notOpen()} .tab-title-input`;
+        await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
+        await page.keyboard.type('Not kept');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(selector => document.activeElement !== document.querySelector(selector), {}, input);
+        await sleep(500);
+        expect((await page.evaluate(id => chrome.bookmarks.get(id), ids.spare))[0].title).toBe('Renamed spare');
+    });
+
+    test('Add to Favorites puts it in the top bar and keeps it in the space', async () => {
+        const before = await page.$$eval('#pinnedFavicons .pinned-favicon[data-tab-id]', icons => icons.length);
+        await rightClick(page, notOpen());
+        await chooseItem('Add to Favorites');
+        await page.waitForFunction(
+            count => document.querySelectorAll('#pinnedFavicons .pinned-favicon[data-tab-id]').length === count + 1,
+            { polling: 100 },
+            before
+        );
+        const pinned = await page.evaluate(
+            async url =>
+                (await chrome.tabs.query({ pinned: true })).filter(tab => tab.url === url || tab.pendingUrl === url),
+            `${base}/spare`
+        );
+        expect(pinned).toHaveLength(1);
+        await sleep(500);
+        expect(await page.$(notOpen())).not.toBeNull();
+        await page.evaluate(id => chrome.tabs.remove(id), pinned[0].id);
+        await page.waitForFunction(
+            count => document.querySelectorAll('#pinnedFavicons .pinned-favicon[data-tab-id]').length === count,
+            { polling: 100 },
+            before
+        );
     });
 });

@@ -3,23 +3,24 @@
 // about the tab and the actions to run, and get showMenu entries back.
 //
 // Four groups, always in this order, with a separator between the groups that are present:
-//   link    Copy Link
-//   edit    Rename Tab, Mute Tab, Replace Bookmark URL with Current URL
+//   link    Open, Copy Link
+//   edit    Rename Tab or Rename Favorite, Mute Tab, Replace Bookmark URL with Current URL
 //   arrange Add to Favorites, Pin Tab, split view, Duplicate Tab, Move to Space
 //   close   Close Tab, Archive Tab, then the type's own removal: Unpin Tab or Remove Bookmark
 export const MENU_GROUPS = ['link', 'edit', 'arrange', 'close'];
 
 // Every item a tab menu can hold, by group and in the order it appears.
 export const MENU_ITEMS = {
-    link: ['copyLink'],
-    edit: ['rename', 'mute', 'replaceUrl'],
+    link: ['open', 'copyLink'],
+    edit: ['rename', 'renameFavorite', 'mute', 'replaceUrl'],
     arrange: ['addToFavorites', 'pin', 'split', 'duplicate', 'moveToSpace'],
     close: ['close', 'archive', 'unpin', 'removeBookmark']
 };
 
 // Which items each kind of row can offer. An item is left out where it would do something the
-// row cannot: a favorite with no open tab has no tab to mute, rename, duplicate, close or archive,
-// and a tab in another window cannot be pinned, duplicated or archived from here.
+// row cannot: a favorite with no open tab has no tab to mute, duplicate, close or archive (it opens,
+// is renamed and goes to the top bar through its bookmark instead), and a tab in another window
+// cannot be pinned, duplicated or archived from here.
 // Split view stays with ordinary tabs: Chrome pairs adjacent unpinned tabs of one window, and
 // pinned rows live in a section of their own.
 export const MENU_KINDS = {
@@ -47,7 +48,7 @@ export const MENU_KINDS = {
         'archive',
         'unpin'
     ],
-    saved: ['copyLink', 'moveToSpace', 'removeBookmark'],
+    saved: ['open', 'copyLink', 'renameFavorite', 'addToFavorites', 'moveToSpace', 'removeBookmark'],
     otherWindow: ['copyLink', 'rename', 'mute', 'moveToSpace', 'close']
 };
 
@@ -57,14 +58,17 @@ export const MENU_KINDS = {
  *   muted         the tab's live mute state
  *   splitEntries  entries from the split view feature
  *   moveEntries   the Move to Space submenu entries; no entry when there are none
- *   actions       copyLink, rename, setMuted(value), replaceUrl, addToFavorites, togglePin,
- *                 duplicate, close, archive, removeBookmark. An item with no action is left out.
+ *   actions       open, copyLink, rename, renameFavorite, setMuted(value), replaceUrl,
+ *                 addToFavorites, togglePin, duplicate, close, archive, removeBookmark. An item
+ *                 with no action is left out.
  */
 export function tabMenuGroups({ kind, muted = false, splitEntries = [], moveEntries = [], actions }) {
     const allowed = new Set(MENU_KINDS[kind]);
     const items = {
+        open: { label: 'Open', action: actions.open },
         copyLink: { label: 'Copy Link', action: actions.copyLink },
         rename: { label: 'Rename Tab', action: actions.rename },
+        renameFavorite: { label: 'Rename Favorite', action: actions.renameFavorite },
         mute: {
             label: muted ? 'Unmute Tab' : 'Mute Tab',
             action: actions.setMuted && (() => actions.setMuted(!muted))
