@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixes
+
+- **The setup guide's Sidebar location step matches Chrome's settings again.** Since Chrome 150, Chrome's Appearance settings list a row for each kind of side panel under **Side panel position**, and "Show on left" is gone. The step now says to choose **Left** next to **Chrome Panels**, the row Sidecove follows, and notes that rows such as Google Search or Gemini move only their own panels. People on Chrome 149 or older are still told to choose **Show on left**. The animation beside the step showed Chrome's old layout and another extension, so the step shows the path in Chrome Settings instead until a new one is recorded. Thanks to the user who reported it. No new permissions.
+- **Behind the scenes, which you will not notice:** each release is now checked for anything that looks different. The end-to-end suite compares screenshots of the setup guide, the settings page, the side panel and its menus with saved images, and checks the setup guide's words against Chrome's own settings page; `npm run release` lists the saved images that changed since the last release, and a new release checklist compares the setup guide with the current Chrome and asks for new store screenshots when the look changes.
+
 ## 1.4.2
 
 Right-click menus inside folders are fixed: right-clicking a tab or favorite in a folder opens only its own menu, and a second right-click never leaves an old menu open. No new permissions.

@@ -82,6 +82,26 @@ export function versionProblems({ tag, packageVersion, manifestVersion }) {
     return problems;
 }
 
+// What a release PR should say about Sidecove's look, from the files changed since the last
+// release (`git diff --name-status`). The visual checks' baseline images are the record of how
+// Sidecove looks, so a changed one means the store screenshots and README images need a look.
+export function lookSummary(previousTag, nameStatus) {
+    if (!previousTag) return 'No earlier release tag, so there is nothing to compare the look with.';
+    const images = nameStatus
+        .split('\n')
+        .map(line => line.split('\t'))
+        .filter(([status, file]) => status && /^tests\/e2e\/visual\/[^/]+\/[^/]+\.png$/.test(file))
+        .map(([status, file]) => `${file.split('/').slice(-2).join('/')}${status === 'A' ? ' (new)' : ''}`);
+    if (!images.length) {
+        return `No visual baseline changed since ${previousTag}. Check tests/manual/RELEASE_LOOK_QA.md anyway, then say "no visual change, screenshots unchanged" in the PR.`;
+    }
+    return [
+        `${images.length} visual baseline${images.length === 1 ? '' : 's'} changed since ${previousTag}:`,
+        ...images.map(image => `     - ${image}`),
+        '     If people will see the difference, refresh the store screenshots and the docs/ images (tests/manual/RELEASE_LOOK_QA.md).'
+    ].join('\n');
+}
+
 function sectionBody(changelog, headingIndex) {
     const end = changelog.indexOf('\n', headingIndex);
     if (end === -1) return ''; // The heading is the last line.

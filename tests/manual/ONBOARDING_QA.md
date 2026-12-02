@@ -4,7 +4,7 @@ Validated in a dedicated Google Chrome onboarding QA profile using the productio
 
 ## Current setup and handoff
 
-- Setup shows the existing Chrome settings GIF, sidebar-placement instructions, and recommended/current shortcut assignments.
+- Setup shows the sidebar-placement instructions (Side panel position, then Chrome Panels → Left; Show on left on Chrome 149 or older) with their path in Chrome Settings, and recommended/current shortcut assignments. The old settings animation was removed in December 2026 because it showed Chrome's earlier layout and another extension.
 - Appearance and Customize shortcuts buttons open the correct Chrome settings pages.
 - Starting the tutorial replaces setup with “Continue the tutorial in your sidebar.” No second guide or sidebar preview remains on the page.
 - Reopening the page during an active tour keeps the handoff; Reopen sidebar restores the actual side panel and current tip.
