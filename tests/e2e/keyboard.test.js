@@ -542,46 +542,15 @@ describe('Keyboard Shortcuts', () => {
                     return true;
                 });
 
-                if (!menuOpened) {
-                    logTestStep('WARNING: No tab found to trigger context menu');
-                    return;
-                }
-
-                await delay(500);
-
-                // Check if context menu appeared
-                const menuVisible = await sidebarPage.evaluate(() => {
-                    const menu = document.querySelector('.context-menu, [role="menu"]');
-                    return menu !== null;
+                // This test used to pass with a warning while Escape closed nothing.
+                expect(menuOpened).toBe(true);
+                await sidebarPage.waitForSelector('#tab-context-menu .context-menu-item');
+                await sidebarPage.keyboard.press('Escape');
+                await sidebarPage.waitForFunction(() => !document.querySelector('body > .context-menu'), {
+                    timeout: 2000
                 });
-
-                if (menuVisible) {
-                    logTestStep('Context menu appeared');
-
-                    // Press Escape to dismiss
-                    await sidebarPage.keyboard.press('Escape');
-                    await delay(500);
-
-                    // Verify context menu was dismissed
-                    const menuAfterEscape = await sidebarPage.evaluate(() => {
-                        const menu = document.querySelector('.context-menu, [role="menu"]');
-                        if (!menu) return { visible: false };
-                        const style = window.getComputedStyle(menu);
-                        return {
-                            visible: style.display !== 'none' && style.visibility !== 'hidden'
-                        };
-                    });
-
-                    if (!menuAfterEscape.visible) {
-                        logTestStep('Context menu dismissed with Escape key');
-                    } else {
-                        logTestStep('WARNING: Context menu still visible after Escape');
-                        logTestStep('Menu may use click-outside instead of Escape to dismiss');
-                    }
-                } else {
-                    logTestStep('WARNING: Context menu not detected (may use browser native menu)');
-                    logTestStep('Escape key dismissal test skipped');
-                }
+                expect(await sidebarPage.$$('body > .context-menu')).toHaveLength(0);
+                logTestStep('Context menu dismissed with Escape key');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'escape-context-menu-failure');
                 throw error;

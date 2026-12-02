@@ -466,6 +466,11 @@ h3 {
     display: flex;
 }
 
+/* One popup at a time: a menu or picker opened over the options button hides its dropdown. */
+body.popup-open .space-options-container .space-options-dropdown {
+    display: none;
+}
+
 .space-options-dropdown button {
     background: none;
     border: none;

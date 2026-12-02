@@ -142,7 +142,13 @@ describe('right-clicking a row inside a folder', () => {
         const menus = await rightClick(`${folderRow(ids.outer)} ${rowFor('second')}`);
         expect(menus).toHaveLength(1);
         expect(isBulkMenu(menus[0])).toBe(true);
+        // The first Escape closes the menu and keeps the selection, as on a Mac; the second
+        // clears the selection.
         await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('body > .context-menu'));
+        expect(await page.$$('.space.active .tab.selected')).toHaveLength(2);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.space.active .tab.selected'));
     });
 });
 

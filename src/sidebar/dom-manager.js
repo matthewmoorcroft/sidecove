@@ -19,7 +19,8 @@ import { Logger } from '../shared/logger.js';
 import { setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupNewSpaceColors } from './features/space-colors/new-space-colors.js';
 import { positionSubmenu } from './features/context-menu/position-submenu.js';
-import { MENU_ID, takeMenuSlot } from './features/context-menu/menu-slot.js';
+import { MENU_ID } from './features/popups/popup-owner.js';
+import { popups } from './features/popups/panel-popups.js';
 import { fillSpaceMenuItem } from './features/context-menu/space-menu-item.js';
 import { drawSpaceIcon } from './features/space-icons/draw-space-icon.js';
 
@@ -293,7 +294,7 @@ export async function showArchivedTabsPopup(activeSpaceId) {
  * Append menu entries to a menu or submenu. `root` is the menu an action closes. Every submenu is
  * placed by positionSubmenu, so none can run off the panel.
  */
-export function appendMenuEntries(container, items, root) {
+function appendMenuEntries(container, items, root) {
     for (const entry of items) {
         if (entry === 'separator') {
             const separator = document.createElement('div');
@@ -316,10 +317,7 @@ export function appendMenuEntries(container, items, root) {
             item.addEventListener('mouseenter', () => positionSubmenu(item, submenu));
             container.appendChild(item);
         } else {
-            const item = addMenuItem(container, entry.label, async () => {
-                root.remove();
-                await entry.action();
-            });
+            const item = addMenuItem(container, root, entry.label, entry.action);
             if (entry.icon) fillSpaceMenuItem(item, entry.label, entry.icon, drawSpaceIcon);
         }
     }
@@ -328,35 +326,31 @@ export function appendMenuEntries(container, items, root) {
 /**
  * Show a context menu built from entries: { label, action }, { label, submenu: [...] },
  * { label, note: true } for a heading, or 'separator'. An entry may carry a space `icon`.
+ * It replaces whatever popup is open, stays inside the panel, and closes by the popup owner's
+ * rule.
  */
 export function showMenu(x, y, entries) {
     const menu = document.createElement('div');
-    takeMenuSlot(menu, document);
     menu.className = 'context-menu';
     menu.style.position = 'fixed';
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
     appendMenuEntries(menu, entries, menu);
+    menu.id = MENU_ID;
     document.body.appendChild(menu);
+    popups.open(menu);
     Utils.adjustMenuPosition(menu, x, y);
-    const close = event => {
-        if (!menu.contains(event.target)) {
-            menu.remove();
-            document.removeEventListener('click', close, { capture: true });
-        }
-    };
-    document.addEventListener('click', close, { capture: true });
     return menu;
 }
 
-function addMenuItem(menu, label, action) {
+// Choosing an item closes its whole menu, submenus included, before the action runs.
+function addMenuItem(menu, root, label, action) {
     const item = document.createElement('div');
     item.className = 'context-menu-item';
     item.textContent = label;
     item.addEventListener('click', async event => {
         event.stopPropagation();
-        menu.closest(`#${MENU_ID}`)?.remove();
-        menu.remove();
+        popups.dismiss(root);
         try {
             await action();
         } catch (error) {

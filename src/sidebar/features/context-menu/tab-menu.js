@@ -4,6 +4,7 @@ import { archiveTab } from '../../../shared/archive-client.js';
 import { copyText, showMenu, showUrlCopyToast } from '../../dom-manager.js';
 import { moveToSpaceEntries } from './space-menu-entries.js';
 import { tabMenuEntries } from './tab-menu-entries.js';
+import { liveRow } from './live-target.js';
 
 // A failing action is logged, as every menu item has always done; it never reaches the page.
 const guarded =
@@ -35,6 +36,8 @@ export function showTabContextMenu(
     moveFavoriteToSpace = null,
     { muted = false, onRename = null, splitEntries = [] } = {}
 ) {
+    // The row may be redrawn while the menu is open; actions use the one shown when chosen.
+    const row = () => liveRow(tabElement) ?? tabElement;
     const kind = isBookmarkOnly ? 'saved' : isPinned ? 'pinned' : 'tab';
     const currentSpace = isBookmarkOnly
         ? spaces.find(s => s.id === tabElement.closest('.space')?.dataset.spaceId)
@@ -55,7 +58,7 @@ export function showTabContextMenu(
               onMove: async space => {
                   if (isPinned && typeof moveFavoriteToSpace === 'function') {
                       try {
-                          await moveFavoriteToSpace(tab, tabElement, space.id);
+                          await moveFavoriteToSpace(tab, row(), space.id);
                       } catch (error) {
                           Logger.warn('[ContextMenu] Failed to move favorite to space:', error);
                           return;
@@ -73,11 +76,11 @@ export function showTabContextMenu(
         : [];
 
     const togglePin = () => chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: tab.id });
-    const close = () => closeTab(tabElement, tab, isPinned, isBookmarkOnly);
+    const close = () => closeTab(row(), tab, isPinned, isBookmarkOnly);
     const actions = {
         // Favorites without an open tab can still share their link.
         copyLink: async () => {
-            let url = tabElement.dataset.url || tab.url;
+            let url = row().dataset.url || tab.url;
             if (!isBookmarkOnly && tab.id) {
                 try {
                     url = (await chrome.tabs.get(tab.id)).url || url;
@@ -92,7 +95,7 @@ export function showTabContextMenu(
         // Arc-like: update the underlying space bookmark URL to the current tab URL.
         replaceUrl:
             typeof onReplaceBookmarkUrlWithCurrent === 'function'
-                ? () => onReplaceBookmarkUrlWithCurrent(tab, tabElement)
+                ? () => onReplaceBookmarkUrlWithCurrent(tab, row())
                 : null,
         addToFavorites: () => chrome.tabs.update(tab.id, { pinned: true }),
         togglePin,

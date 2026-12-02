@@ -25,23 +25,11 @@ export function spaceMenuEntries(space, anchor, x, y, deps) {
     ];
 }
 
-// Right-click on the space's header opens the menu. While the name is being edited the browser's
-// own text menu (copy, paste) stays, so it is only taken over when the name was not focused
-// before the click.
-export function attachSpaceHeaderMenu(header, nameInput, openMenu) {
-    let nameWasFocused = false;
-    header.addEventListener(
-        'mousedown',
-        event => {
-            if (event.button === 2) nameWasFocused = document.activeElement === nameInput;
-        },
-        true
-    );
-    header.addEventListener('contextmenu', event => {
-        if (event.target === nameInput && nameWasFocused) return;
-        // The options dropdown has its own controls; leave their native menus alone.
-        if (event.target.closest?.('.space-options-dropdown')) return;
-        event.preventDefault();
-        openMenu(event.clientX, event.clientY);
-    });
+// Right-click on the space's header opens the menu. The router leaves the browser's own text menu
+// (copy, paste) on the name while it is being edited.
+export function attachSpaceHeaderMenu(menus, header, openMenu) {
+    menus.register(header, event => openMenu(event.clientX, event.clientY));
+    // The options dropdown has its own controls; a right-click there opens nothing.
+    const dropdown = header.querySelector('.space-options-dropdown');
+    if (dropdown) menus.register(dropdown, null);
 }
