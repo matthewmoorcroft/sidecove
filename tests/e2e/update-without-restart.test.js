@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
+import puppeteer from 'puppeteer';
+import { openSidebar } from './helpers/extension-helper.js';
 import {
     cases,
     createWorkSpace,
@@ -15,9 +16,10 @@ import {
 
 // Chrome installs an extension update while the browser runs, once the service worker is idle;
 // most people get updates this way rather than at a restart. It clears session storage, but every
-// tab keeps its id. Here the new files go into the extension's folder and the extension reloads,
-// which for an unpacked extension is the same update: Chrome reads the folder again and starts the
-// new worker.
+// tab keeps its id. Here the new files go into the extension's folder and DevTools loads that folder
+// again (Extensions.loadUnpacked), which for an unpacked extension is the same update: the same id,
+// the new worker, session storage cleared, everything else kept. chrome.runtime.reload() does not
+// do: in Chrome for Testing it leaves an extension loaded with --load-extension unreachable.
 useUpgradeFolders();
 
 let server, base;
@@ -33,20 +35,21 @@ beforeAll(async () => {
 afterAll(() => new Promise(resolve => server.close(resolve)));
 
 const PATHS = ['mid-home', 'mid-work', 'mid-pin'];
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// While the extension reloads, Chrome blocks its pages, so the panel opens once it is back.
-async function openSidebarAfterReload(browser, extensionId) {
-    for (let attempt = 0; ; attempt++) {
-        const before = new Set(await browser.pages());
-        try {
-            return await openSidebar(browser, extensionId);
-        } catch (error) {
-            for (const page of await browser.pages()) if (!before.has(page)) await page.close().catch(() => {});
-            if (attempt >= 40 || !/ERR_BLOCKED_BY_CLIENT|ERR_ABORTED/.test(error.message)) throw error;
-            await sleep(500);
-        }
-    }
+// Chrome with the extension loaded through DevTools, so the test can load its folder again later.
+async function launchUpdatable() {
+    const browser = await puppeteer.launch({
+        headless: process.env.HEADED === 'true' || process.env.DEBUG === 'true' ? false : 'new',
+        pipe: true,
+        enableExtensions: [folders.extensionDir],
+        userDataDir: folders.profileDir,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+    });
+    const worker = await browser.waitForTarget(
+        target => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
+        { timeout: 20000 }
+    );
+    return { browser, extensionId: new URL(worker.url()).host };
 }
 
 // Where each page's tab is: its id, its space and section, its custom name and its favorite link.
@@ -82,10 +85,7 @@ test.each(cases)(
     'a profile from %s keeps its tabs, names, favorite links and archive when it updates while Chrome runs',
     async (_, previous) => {
         installPrevious(previous);
-        const { browser, extensionId } = await launchBrowserWithExtension({
-            extensionPath: folders.extensionDir,
-            userDataDir: folders.profileDir
-        });
+        const { browser, extensionId } = await launchUpdatable();
         try {
             let page = await openSidebar(browser, extensionId);
             await createWorkSpace(page);
@@ -155,10 +155,9 @@ test.each(cases)(
 
             const updatedVersion = updateVersion(manifestVersion(folders.extensionDir));
             install(dist, updatedVersion);
-            // The panel page closes as the extension reloads.
-            await page.evaluate(() => chrome.runtime.reload()).catch(() => {});
-
-            page = await openSidebarAfterReload(browser, extensionId);
+            expect(await browser.installExtension(folders.extensionDir)).toBe(extensionId);
+            // The old panel page closed with the old version.
+            page = await openSidebar(browser, extensionId);
             await page.waitForFunction(
                 async version =>
                     (await chrome.runtime.sendMessage({ action: 'workerVersion' }).catch(() => null))?.version ===
