@@ -1,14 +1,15 @@
 import { Utils } from '../../../shared/utils.js';
+import { popups } from '../popups/panel-popups.js';
 import { createColorChooser } from './color-chooser.js';
 import { spaceColorMenu } from './space-color-menu.js';
 
 // The space button's Theme Color: the same circles, wheel and picker as the space's own menu,
 // in a small popover at the pointer. Choices go through that menu, so both always agree.
-// Returns false when the space has no menu to go through.
+// Returns false when the space has no menu to go through. It opens through the popup owner, which
+// closes it by the same rule as the menus.
 export function showSpaceColorPopover(space, x, y) {
     const menu = spaceColorMenu(space.id);
     if (!menu) return false;
-    document.getElementById('spaceColorPopover')?.remove();
     const popover = document.createElement('div');
     popover.id = 'spaceColorPopover';
     popover.className = 'space-color-popover';
@@ -20,13 +21,6 @@ export function showSpaceColorPopover(space, x, y) {
     popover.append(grid);
 
     const place = () => Utils.adjustMenuPosition(popover, x, y);
-    const close = () => {
-        popover.remove();
-        document.removeEventListener('mousedown', onOutside, true);
-    };
-    const onOutside = event => {
-        if (!popover.contains(event.target)) close();
-    };
     createColorChooser({
         container: popover,
         grid,
@@ -34,12 +28,10 @@ export function showSpaceColorPopover(space, x, y) {
         onChoice: (choice, options) => menu.apply(choice, options),
         onPickingChange: () => requestAnimationFrame(place)
     });
-    popover.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !popover.classList.contains('picking')) close();
-    });
     document.body.append(popover);
+    // Escape while picking a custom colour leaves the picker only (color-chooser.js).
+    popups.open(popover, { closesOnEscape: () => !popover.classList.contains('picking') });
     place();
-    document.addEventListener('mousedown', onOutside, true);
     (grid.querySelector('.color-swatch[tabindex="0"]') ?? popover).focus();
     return true;
 }

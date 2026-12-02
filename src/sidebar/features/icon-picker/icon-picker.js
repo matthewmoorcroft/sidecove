@@ -6,20 +6,18 @@
 import { normalizeSpaceIcon, spaceSymbol, searchSpaceIcons, isTypedEmoji } from '../../space-icons.js';
 import { drawSpaceIcon } from '../space-icons/draw-space-icon.js';
 import { Utils } from '../../../shared/utils.js';
+import { popups } from '../popups/panel-popups.js';
 
 // The symbol and emoji picker that spaces and folders share. onChoose gets the chosen icon,
-// or null for Remove Icon; current is the icon shown as selected.
+// or null for Remove Icon; current is the icon shown as selected. It opens through the popup
+// owner, which closes it on a press outside, Escape, a right-click elsewhere or a space switch.
 export function showIconPicker({ label, current = null, anchor, onChoose }) {
-    document.getElementById('spaceIconPicker')?.remove();
     const picker = document.createElement('div');
     picker.id = 'spaceIconPicker';
     picker.className = 'space-icon-picker';
     picker.setAttribute('role', 'dialog');
     picker.setAttribute('aria-label', label);
-    const close = () => {
-        picker.remove();
-        document.removeEventListener('mousedown', onOutside, true);
-    };
+    const close = () => popups.dismiss(picker);
     const choose = async icon => {
         close();
         try {
@@ -27,9 +25,6 @@ export function showIconPicker({ label, current = null, anchor, onChoose }) {
         } catch (error) {
             alert(error.message);
         }
-    };
-    const onOutside = event => {
-        if (!picker.contains(event.target)) close();
     };
 
     // Monochrome symbols first, as in Arc, then emoji; the search box filters both by name
@@ -69,11 +64,6 @@ export function showIconPicker({ label, current = null, anchor, onChoose }) {
         results.replaceChildren(...(sections.length ? sections : [empty]));
     };
     search.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-            event.stopPropagation();
-            close();
-            return;
-        }
         if (event.key !== 'Enter') return;
         const first = results.querySelector('.space-icon-choice');
         if (isTypedEmoji(search.value)) choose(normalizeSpaceIcon(search.value));
@@ -94,12 +84,9 @@ export function showIconPicker({ label, current = null, anchor, onChoose }) {
         remove.addEventListener('click', () => choose(null));
         picker.appendChild(remove);
     }
-    picker.addEventListener('keydown', event => {
-        if (event.key === 'Escape') close();
-    });
     document.body.appendChild(picker);
+    popups.open(picker);
     const rect = anchor.getBoundingClientRect();
     Utils.adjustMenuPosition(picker, Math.max(8, rect.left - 4), rect.bottom + 6);
-    document.addEventListener('mousedown', onOutside, true);
     (results.querySelector('.selected') || search).focus();
 }

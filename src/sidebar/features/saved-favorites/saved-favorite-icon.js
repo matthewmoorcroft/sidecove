@@ -1,5 +1,6 @@
 import { Utils } from '../../../shared/utils.js';
 import { MOUSE_BUTTON } from '../../../shared/constants.js';
+import { menus } from '../popups/panel-popups.js';
 
 export const notOpenLabel = title => `${title} (not open)`;
 
@@ -21,11 +22,7 @@ export function createSavedFavoriteIcon(favorite, { open, showMenu }) {
     element.addEventListener('mousedown', event => {
         if (event.button === MOUSE_BUTTON.LEFT) open(favorite);
     });
-    element.addEventListener('contextmenu', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        showMenu(event, favorite);
-    });
+    menus.register(element, event => showMenu(event, favorite));
     return element;
 }
 
