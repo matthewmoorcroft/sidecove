@@ -261,7 +261,9 @@ describe('Bookmarks and Pinned Tabs', () => {
                         if (space.style.display !== 'none') {
                             const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
                             if (pinnedSection) {
-                                pinnedTab = pinnedSection.querySelector('.tab');
+                                // The row just pinned: a favorite left by an earlier test has no
+                                // open tab, and its menu offers Remove Bookmark instead.
+                                pinnedTab = pinnedSection.querySelector('.tab[data-tab-id]:not(.bookmark-only)');
                             }
                             break;
                         }
@@ -659,7 +661,9 @@ describe('Bookmarks and Pinned Tabs', () => {
                         if (space.style.display !== 'none') {
                             const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
                             if (!pinnedSection) return { success: false, reason: 'no pinned section' };
-                            const pinnedTab = pinnedSection.querySelector('.tab');
+                            // The row just pinned: a favorite left by an earlier test has no open
+                            // tab, and its menu offers Remove Bookmark instead.
+                            const pinnedTab = pinnedSection.querySelector('.tab[data-tab-id]:not(.bookmark-only)');
                             if (!pinnedTab) return { success: false, reason: 'no pinned tab found' };
 
                             const rect = pinnedTab.getBoundingClientRect();

@@ -3,7 +3,13 @@
  * Tests tab creation, switching, closing, and organization within spaces
  */
 import { createServer } from 'node:http';
-import { launchBrowserWithExtension, openSidebar, getSidebarTabs, createSpace } from './helpers/extension-helper.js';
+import {
+    launchBrowserWithExtension,
+    openSidebar,
+    getSidebarTabs,
+    createSpace,
+    waitForCondition
+} from './helpers/extension-helper.js';
 import { delay, takeScreenshotOnFailure, logTestStep } from './helpers/test-utils.js';
 
 describe('Tab Management', () => {
@@ -559,6 +565,15 @@ describe('Tab Management', () => {
                 // Close and reopen sidebar to pick up the tab
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
+                // The sidebar page itself is the tab shown now, and it is never listed, so show
+                // the test page, as a person looking at it would.
+                await testPage.bringToFront();
+                // Checked from here: a page in a background tab may not run its own waits.
+                await waitForCondition(
+                    () => sidebarPage.evaluate(() => document.querySelectorAll('.tab.active').length > 0),
+                    10000,
+                    'no row was marked as the active tab'
+                );
 
                 // Check for active/selected class on tabs
                 const activeTabInfo = await sidebarPage.evaluate(() => {
