@@ -39,6 +39,9 @@ if ! "$CHROME" --version >/dev/null 2>&1; then
   echo "Puppeteer's Chrome at $CHROME does not start. Delete its version folder under the Puppeteer cache (PUPPETEER_CACHE_DIR, default ~/.cache/puppeteer) and run this again." >&2
   exit 1
 fi
+# The visual checks and the setup guide check see only this Chrome; the release checklist
+# (tests/manual/RELEASE_LOOK_QA.md) compares it with the stable Chrome people use.
+echo "==> Using $("$CHROME" --version)"
 
 # The workflow asks GitHub for the latest release. Releases are tagged vX.Y.Z, so the highest
 # local tag is the fallback when gh cannot answer.
