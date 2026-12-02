@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## 1.4.2
+
+Right-click menus inside folders are fixed: right-clicking a tab or favorite in a folder opens only its own menu, and a second right-click never leaves an old menu open. No new permissions.
+
 ### Fixes
 
-- **Right-clicking a row inside a folder opens only that row's menu.** Right-clicking a favorite, an open tab or a selection of rows inside a folder in a space's pinned tabs opened the row's menu and the folder's menu at once, one on top of the other. Now only the menu of what you right-clicked opens: the row's own menu, or the selection's menu. Right-clicking the folder itself still opens the folder's menu. Also, a right-click menu that was already open now closes when you right-click something else, so a folder's menu and a row's menu never stay open together. No new permissions.
+- **Right-clicking a row inside a folder opens only that row's menu.** Right-clicking a favorite, an open tab or a selection of rows inside a folder in a space's pinned tabs opened the row's menu and the folder's menu at once, one on top of the other. Now only the menu of what you right-clicked opens: the row's own menu, or the selection's menu. Right-clicking the folder itself still opens the folder's menu, as before. Thanks to the user who reported it. No new permissions.
+- **A second right-click closes the menu that is open.** A folder's menu stayed open when you right-clicked again: right-clicking the same folder twice showed two of its menus, and a folder's menu and a row's menu could stay open together. Now any right-click, on the same item, another item or an empty part of the panel, first closes the menu that is open, so only one menu shows at a time. No new permissions.
+- **Behind the scenes, which you will not notice:** the upgrade test now checks the saved tab records of whichever release it updates from, since 1.4.1 started noting each tab's window and place.
 
 ## 1.4.1
 
