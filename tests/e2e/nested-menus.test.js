@@ -213,7 +213,8 @@ describe('one menu at a time', () => {
         }
     });
 
-    test('right-clicking empty space closes the open menu', async () => {
+    // Empty space is the space's own, as in Arc: its menu replaces the row's or folder's.
+    test('right-clicking empty space replaces the open menu with the space menu', async () => {
         // A point below the last row of the space's list, with no row, folder or header there.
         const point = await page.$eval('#spacesList', list => {
             const rect = list.getBoundingClientRect();
@@ -230,9 +231,15 @@ describe('one menu at a time', () => {
         ]) {
             await rightClick(selector);
             await page.mouse.click(point.x, point.y, { button: 'right' });
-            await page.waitForFunction(() => !document.querySelector('body > .context-menu'));
+            await page.waitForFunction(() =>
+                [...document.querySelectorAll('body > .context-menu .context-menu-item')].some(
+                    item => item.firstChild.textContent.trim() === 'Rename Space…'
+                )
+            );
             await new Promise(resolve => setTimeout(resolve, 500));
-            expect(await openMenus()).toHaveLength(0);
+            const menus = await openMenus();
+            expect(menus).toHaveLength(1);
+            expect(menus[0]).toContain('Rename Space…');
         }
     });
 });
