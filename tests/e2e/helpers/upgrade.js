@@ -1,0 +1,128 @@
+// Installing an earlier release and updating it to this build, for the upgrade tests.
+// An unpacked extension's ID comes from its folder, so an update replaces the files in one folder
+// and reuses the profile.
+// SIDECOVE_PREVIOUS_BUILD lists earlier builds' dist/ folders, separated by the path delimiter;
+// `npm run test:e2e:local` sets it to the latest release and to 1.1.0. Without it, the current
+// build is installed first, relabelled as FALLBACK_PREVIOUS_VERSION.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const FALLBACK_PREVIOUS_VERSION = '1.1.0';
+export const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../dist');
+export const manifestVersion = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
+const currentVersion = manifestVersion(dist);
+const previousBuilds = (process.env.SIDECOVE_PREVIOUS_BUILD || '').split(path.delimiter).filter(Boolean);
+// CI always provides real release builds; relabelling the current build there would hide a broken setup.
+if (!previousBuilds.length && process.env.CI) {
+    throw new Error('SIDECOVE_PREVIOUS_BUILD is empty in CI: the workflow did not build any earlier release.');
+}
+if (!previousBuilds.length) {
+    console.warn(
+        `SIDECOVE_PREVIOUS_BUILD is not set, so this relabels the current build as ${FALLBACK_PREVIOUS_VERSION} instead of installing a release.`
+    );
+}
+
+// [label, the release's dist/ folder or null for the relabelled current build], for test.each.
+export const cases = previousBuilds.length
+    ? previousBuilds.map(dir => [manifestVersion(dir), dir])
+    : [[`${FALLBACK_PREVIOUS_VERSION} (relabelled current build)`, null]];
+
+const parts = version => version.split('.').map(Number);
+export const newer = (a, b) => {
+    const [x, y] = [parts(a), parts(b)];
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    }
+    return false;
+};
+// Chrome only runs its update path for a higher version. Until the version is bumped for the
+// next release, the latest release has this build's version, so the update is labelled one step up.
+// A build older than the release would be a downgrade, which proves nothing about updating.
+export const updateVersion = previous => {
+    if (newer(currentVersion, previous)) return currentVersion;
+    if (newer(previous, currentVersion)) {
+        throw new Error(
+            `This build (${currentVersion}) is older than release ${previous}; update the branch from main.`
+        );
+    }
+    const next = parts(previous);
+    if (next.length < 4) next.push(1);
+    else next[3]++;
+    return next.join('.');
+};
+
+// The extension folder and profile of the current test, new for each test.
+export const folders = { root: null, extensionDir: null, profileDir: null };
+
+/** Gives each test of the file its own extension folder and profile. */
+export function useUpgradeFolders() {
+    beforeEach(() => {
+        folders.root = fs.mkdtempSync(path.join(os.tmpdir(), 'sidecove-upgrade-'));
+        folders.extensionDir = path.join(folders.root, 'extension');
+        folders.profileDir = path.join(folders.root, 'profile');
+    });
+    afterEach(() => {
+        fs.rmSync(folders.root, { recursive: true, force: true });
+    });
+}
+
+export function install(from, version = null) {
+    fs.rmSync(folders.extensionDir, { recursive: true, force: true });
+    fs.cpSync(from, folders.extensionDir, { recursive: true });
+    if (version) {
+        const manifestPath = path.join(folders.extensionDir, 'manifest.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, version }, null, 2));
+    }
+}
+
+/** Installs a case's release: its own build, or this build relabelled. */
+export const installPrevious = previous => install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
+
+// Puts this build in place of the previous one, as an update.
+export function installUpdate(version) {
+    install(dist, version);
+    // Chrome keeps the service worker it cached for the profile when an unpacked folder is
+    // replaced, so the new background code would not run. A store update installs the new
+    // worker; dropping the cache gives the same here. Settings and bookmarks live elsewhere.
+    fs.rmSync(path.join(folders.profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
+}
+
+// Makes a space called Work in the panel, in a way every release's panel supports.
+export async function createWorkSpace(page) {
+    await page.$eval('#addSpaceBtn', button => button.click());
+    await page.$eval('#newSpaceName', input => {
+        input.value = 'Work';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.$eval('#spaceColor', select => {
+        select.value = 'blue';
+    });
+    await page.$eval('#createSpaceBtn', button => button.click());
+    await page.waitForFunction(
+        () => document.querySelector('#spaceSwitcher button.active')?.textContent.includes('Work'),
+        { polling: 100 }
+    );
+}
+
+// Everything a user would lose: spaces, the bookmark tree under Sidecove, and settings.
+export const snapshot = page =>
+    page.evaluate(async () => {
+        const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+        const [root] = (await chrome.bookmarks.search({ title: 'Sidecove' })).filter(node => !node.url);
+        const tree = async id =>
+            Promise.all(
+                (await chrome.bookmarks.getChildren(id)).map(async node =>
+                    node.url
+                        ? { title: node.title, url: node.url }
+                        : { title: node.title, children: await tree(node.id) }
+                )
+            );
+        return {
+            spaces: spaces.map(({ id, name, color, bookmarkFolderId }) => ({ id, name, color, bookmarkFolderId })),
+            bookmarks: root ? await tree(root.id) : null,
+            settings: await chrome.storage.sync.get(null)
+        };
+    });
