@@ -145,9 +145,8 @@ export default [
         }
     },
     {
-        // Open pull requests rewrite these: #119 drag-drop.test.js, #129 the Escape test in
-        // keyboard.test.js. Make them errors again once both have merged.
-        files: ['tests/e2e/drag-drop.test.js', 'tests/e2e/keyboard.test.js'],
+        // Open pull request #119 rewrites drag-drop.test.js. Make these errors there once it has merged.
+        files: ['tests/e2e/drag-drop.test.js'],
         rules: { 'tests/require-assertion': 'warn', 'no-restricted-syntax': 'warn' }
     }
 ];
