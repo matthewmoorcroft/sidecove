@@ -3,8 +3,35 @@
  * Tests keyboard shortcut registration, pin/unpin via Alt+D, sidebar keyboard
  * interactions, tab navigation, and keyboard accessibility
  */
-import { launchBrowserWithExtension, openSidebar, getSidebarTabs, createSpace } from './helpers/extension-helper.js';
+import {
+    launchBrowserWithExtension,
+    openSidebar,
+    getSidebarTabs,
+    createSpace,
+    getBackgroundServiceWorker,
+    waitForCondition
+} from './helpers/extension-helper.js';
 import { delay, takeScreenshotOnFailure, logTestStep, getElementCount } from './helpers/test-utils.js';
+
+async function getVisiblePinnedCount(sidebarPage) {
+    return sidebarPage.evaluate(() => {
+        for (const space of document.querySelectorAll('.space')) {
+            if (space.style.display !== 'none') {
+                const section = space.querySelector('[data-tab-type="pinned"]');
+                return section ? section.querySelectorAll('.tab').length : 0;
+            }
+        }
+        return 0;
+    });
+}
+
+async function waitForVisiblePinnedCount(sidebarPage, expected, timeout = 15000) {
+    await waitForCondition(
+        async () => (await getVisiblePinnedCount(sidebarPage)) === expected,
+        timeout,
+        `Pinned tab count did not reach ${expected}`
+    );
+}
 
 describe('Keyboard Shortcuts', () => {
     let browser;
@@ -165,51 +192,46 @@ describe('Keyboard Shortcuts', () => {
     });
 
     describe('Pin/Unpin Shortcut (Alt+D)', () => {
+        // Puppeteer cannot press an extension shortcut, so the command is fired in the service
+        // worker, with the page to pin as the active tab, as Chrome does when Alt+D is pressed.
+        // Returns the id of the tab the command acts on.
+        async function runQuickPinCommand(page) {
+            await page.bringToFront();
+            const worker = await getBackgroundServiceWorker(browser);
+            return worker.evaluate(async () => {
+                const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+                chrome.commands.onCommand.dispatch('quickPinToggle');
+                return tab.id;
+            });
+        }
+
         test('should trigger pin/unpin command via keyboard shortcut', async () => {
             try {
                 logTestStep('Testing Alt+D keyboard shortcut for pin/unpin...');
 
                 // Open a test page
                 const testPage = await browser.newPage();
-                await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
+                // A page of its own: the favourite an earlier test pinned stays.
+                await testPage.goto('https://www.example.com/?alt-d=command', { waitUntil: 'domcontentloaded' });
                 await delay(1000);
 
-                // Focus the test page and press Alt+D
-                await testPage.bringToFront();
-                await testPage.keyboard.down('Alt');
-                await testPage.keyboard.press('KeyD');
-                await testPage.keyboard.up('Alt');
-                await delay(1500);
-
-                // Close and reopen sidebar to check if tab state changed
+                // Reopen the sidebar so it lists the new page.
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
 
-                // Check for pinned tabs in the visible space
-                const pinnedInfo = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            const pinnedTabs = pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                            return { pinnedTabs, spaceFound: true };
-                        }
-                    }
-                    return { pinnedTabs: 0, spaceFound: false };
-                });
+                const testTabId = await runQuickPinCommand(testPage);
 
-                if (pinnedInfo.pinnedTabs > 0) {
-                    logTestStep(`Tab pinned via Alt+D shortcut (${pinnedInfo.pinnedTabs} pinned tabs found)`);
-                } else {
-                    // Chrome extension keyboard shortcuts may not work in Puppeteer's headless mode
-                    // because they rely on Chrome's internal command routing
-                    logTestStep('WARNING: Alt+D shortcut may not work in Puppeteer headless mode');
-                    logTestStep('Chrome extension commands rely on the browser command system');
-                    logTestStep('which may not be fully available in automated testing');
-                }
-
-                // Don't fail the test - this is a known Puppeteer limitation
-                expect(pinnedInfo.spaceFound).toBe(true);
+                // The command pins the active tab: its space now keeps it as a bookmarked tab.
+                await waitForCondition(
+                    () =>
+                        sidebarPage.evaluate(async tabId => {
+                            const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+                            return spaces.some(space => space.spaceBookmarks.includes(tabId));
+                        }, testTabId),
+                    15000,
+                    'the Alt+D command did not pin the active tab'
+                );
+                logTestStep('Tab pinned by the Alt+D command');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'altd-trigger-failure');
                 throw error;
@@ -222,56 +244,28 @@ describe('Keyboard Shortcuts', () => {
 
                 // Open a test page
                 const testPage = await browser.newPage();
-                await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
+                // A page of its own: the favourite an earlier test pinned stays.
+                await testPage.goto('https://www.example.com/?alt-d=sidebar', { waitUntil: 'domcontentloaded' });
                 await delay(1000);
 
                 // Close and reopen sidebar to establish baseline
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
 
-                // Get initial pinned count
-                const initialPinned = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                        }
-                    }
-                    return 0;
-                });
+                const initialPinned = await getVisiblePinnedCount(sidebarPage);
                 logTestStep(`Initial pinned tabs: ${initialPinned}`);
 
-                // Focus the test page and press Alt+D
-                await testPage.bringToFront();
-                await testPage.keyboard.down('Alt');
-                await testPage.keyboard.press('KeyD');
-                await testPage.keyboard.up('Alt');
-                await delay(1500);
+                await runQuickPinCommand(testPage);
+                await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
 
-                // Close and reopen sidebar to see updated state
+                // Close and reopen sidebar to see the saved state
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
 
-                const afterPinned = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                        }
-                    }
-                    return 0;
-                });
+                const afterPinned = await getVisiblePinnedCount(sidebarPage);
                 logTestStep(`Pinned tabs after Alt+D: ${afterPinned}`);
-
-                if (afterPinned > initialPinned) {
-                    expect(afterPinned).toBeGreaterThan(initialPinned);
-                    logTestStep('Tab state changed after Alt+D - pin confirmed');
-                } else {
-                    logTestStep('WARNING: Pin state did not change - Alt+D may not fire in headless mode');
-                    logTestStep('This is a known limitation of testing Chrome extension commands in Puppeteer');
-                }
+                expect(afterPinned).toBe(initialPinned + 1);
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'pin-state-change-failure');
                 throw error;
@@ -284,81 +278,32 @@ describe('Keyboard Shortcuts', () => {
 
                 // Open a test page
                 const testPage = await browser.newPage();
-                await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
+                // A page of its own: the favourite an earlier test pinned stays.
+                await testPage.goto('https://www.example.com/?alt-d=toggle', { waitUntil: 'domcontentloaded' });
                 await delay(1000);
 
                 // Close and reopen sidebar to establish baseline
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
 
-                const baselinePinned = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                        }
-                    }
-                    return 0;
-                });
+                const baselinePinned = await getVisiblePinnedCount(sidebarPage);
                 logTestStep(`Baseline pinned tabs: ${baselinePinned}`);
 
-                // First press: Alt+D to pin
-                await testPage.bringToFront();
-                await testPage.keyboard.down('Alt');
-                await testPage.keyboard.press('KeyD');
-                await testPage.keyboard.up('Alt');
-                await delay(1500);
+                // First command: pin
+                await runQuickPinCommand(testPage);
+                await waitForVisiblePinnedCount(sidebarPage, baselinePinned + 1);
+                logTestStep(`Pinned tabs after first Alt+D: ${baselinePinned + 1}`);
 
-                // Check state after first press
+                // Second command: unpin
+                await runQuickPinCommand(testPage);
+                await waitForVisiblePinnedCount(sidebarPage, baselinePinned);
+
+                // Check the saved state after the second command
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
-
-                const afterFirstPress = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                        }
-                    }
-                    return 0;
-                });
-                logTestStep(`Pinned tabs after first Alt+D: ${afterFirstPress}`);
-
-                // Second press: Alt+D to unpin
-                await testPage.bringToFront();
-                await testPage.keyboard.down('Alt');
-                await testPage.keyboard.press('KeyD');
-                await testPage.keyboard.up('Alt');
-                await delay(1500);
-
-                // Check state after second press
-                await sidebarPage.close();
-                sidebarPage = await openSidebar(browser, extensionId);
-
-                const afterSecondPress = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                        }
-                    }
-                    return 0;
-                });
-                logTestStep(`Pinned tabs after second Alt+D: ${afterSecondPress}`);
-
-                if (afterFirstPress > baselinePinned && afterSecondPress === baselinePinned) {
-                    logTestStep('Alt+D toggle works correctly: pin then unpin');
-                } else if (afterFirstPress === baselinePinned) {
-                    logTestStep('WARNING: Alt+D did not trigger in headless mode');
-                    logTestStep('Chrome extension commands may not fire in automated Puppeteer tests');
-                } else {
-                    logTestStep(
-                        `Toggle state: baseline=${baselinePinned}, first=${afterFirstPress}, second=${afterSecondPress}`
-                    );
-                }
+                await waitForVisiblePinnedCount(sidebarPage, baselinePinned);
+                expect(await getVisiblePinnedCount(sidebarPage)).toBe(baselinePinned);
+                logTestStep('Alt+D toggle works: pin then unpin');
 
                 // Verify sidebar is functional regardless
                 const tabs = await getSidebarTabs(sidebarPage);
@@ -375,72 +320,23 @@ describe('Keyboard Shortcuts', () => {
             try {
                 logTestStep('Testing keyboard event reception in sidebar...');
 
-                // Set up keyboard event listener in sidebar
-                const eventReceived = await sidebarPage.evaluate(() => {
-                    return new Promise(resolve => {
-                        const handler = e => {
-                            document.removeEventListener('keydown', handler);
-                            resolve({
-                                key: e.key,
-                                code: e.code,
-                                type: e.type,
-                                received: true
-                            });
-                        };
-                        document.addEventListener('keydown', handler);
-
-                        // Timeout if no event received
-                        setTimeout(() => resolve({ received: false }), 3000);
-                    });
-                });
-
-                // Send a key press to the sidebar page
-                await sidebarPage.keyboard.press('a');
-                await delay(500);
-
-                // The evaluate above returns a promise that resolves when keydown fires
-                // Since we pressed 'a' after setting up the listener, we need to
-                // re-check. Let's use a different approach with a flag.
-                const keyResult = await sidebarPage.evaluate(() => {
-                    return new Promise(resolve => {
-                        window._testKeyReceived = false;
-                        window._testKeyData = null;
-                        const handler = e => {
-                            window._testKeyReceived = true;
+                // Listen first, then press the key while the listener is in place.
+                await sidebarPage.evaluate(() => {
+                    window._testKeyData = null;
+                    document.addEventListener(
+                        'keydown',
+                        e => {
                             window._testKeyData = { key: e.key, code: e.code, type: e.type };
-                            document.removeEventListener('keydown', handler);
-                        };
-                        document.addEventListener('keydown', handler);
-
-                        // Timeout fallback
-                        setTimeout(() => {
-                            resolve({
-                                received: window._testKeyReceived,
-                                data: window._testKeyData
-                            });
-                        }, 2000);
-                    });
-                });
-
-                // Press a key while the listener is active
-                await sidebarPage.keyboard.press('b');
-                await delay(2500);
-
-                // Check the result
-                const finalResult = await sidebarPage.evaluate(() => ({
-                    received: window._testKeyReceived,
-                    data: window._testKeyData
-                }));
-
-                if (finalResult.received) {
-                    logTestStep(
-                        `Keyboard event received: key="${finalResult.data.key}", code="${finalResult.data.code}"`
+                        },
+                        { once: true }
                     );
-                    expect(finalResult.received).toBe(true);
-                } else {
-                    logTestStep('WARNING: Keyboard event not captured via evaluate listener');
-                    logTestStep('This may be due to focus state in Puppeteer');
-                }
+                });
+                await sidebarPage.keyboard.press('b');
+                await sidebarPage.waitForFunction(() => window._testKeyData !== null, { timeout: 3000 });
+
+                const keyData = await sidebarPage.evaluate(() => window._testKeyData);
+                logTestStep(`Keyboard event received: key="${keyData.key}", code="${keyData.code}"`);
+                expect(keyData).toEqual({ key: 'b', code: 'KeyB', type: 'keydown' });
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'keyboard-event-failure');
                 throw error;
@@ -641,12 +537,8 @@ describe('Keyboard Shortcuts', () => {
 
                 // Verify that Tab key moves focus (at least some elements received focus)
                 const uniqueFocusTargets = new Set(focusSequence.map(f => `${f.tag}.${f.className}`));
-                if (uniqueFocusTargets.size > 1) {
-                    logTestStep('Tab key moves focus between different elements');
-                } else {
-                    logTestStep('WARNING: Tab key focus did not move between different elements');
-                    logTestStep('Sidebar may have limited focusable elements');
-                }
+                expect(uniqueFocusTargets.size).toBeGreaterThan(1);
+                logTestStep('Tab key moves focus between different elements');
 
                 // At least verify the page is functional
                 const tabCount = await getElementCount(sidebarPage, '.tab');
@@ -755,37 +647,33 @@ describe('Keyboard Shortcuts', () => {
                 expect(switcherInfo.found).toBe(true);
                 logTestStep(`Space switcher found with ${switcherInfo.buttonCount} buttons`);
 
-                if (switcherInfo.buttonCount > 0) {
-                    // Verify buttons are focusable
-                    const focusableButtons = switcherInfo.buttons.filter(b => b.isFocusable);
-                    expect(focusableButtons.length).toBeGreaterThan(0);
+                expect(switcherInfo.buttonCount).toBeGreaterThan(0);
+                // Verify buttons are focusable
+                const focusableButtons = switcherInfo.buttons.filter(b => b.isFocusable);
+                expect(focusableButtons.length).toBeGreaterThan(0);
 
-                    for (const btn of switcherInfo.buttons) {
-                        logTestStep(`  Button: "${btn.text}" | disabled: ${btn.disabled} | tabIndex: ${btn.tabIndex}`);
-                    }
-
-                    // Try to focus a space-switcher button via Tab key
-                    await sidebarPage.evaluate(() => {
-                        const switcherBtn = document.querySelector('.space-switcher button, #spaceSwitcher button');
-                        if (switcherBtn) switcherBtn.focus();
-                    });
-                    await delay(300);
-
-                    const focused = await sidebarPage.evaluate(() => {
-                        const active = document.activeElement;
-                        return (
-                            active &&
-                            active.tagName === 'BUTTON' &&
-                            active.closest('.space-switcher, #spaceSwitcher') !== null
-                        );
-                    });
-
-                    if (focused) {
-                        logTestStep('Space-switcher button successfully focused');
-                    } else {
-                        logTestStep('WARNING: Could not focus space-switcher button programmatically');
-                    }
+                for (const btn of switcherInfo.buttons) {
+                    logTestStep(`  Button: "${btn.text}" | disabled: ${btn.disabled} | tabIndex: ${btn.tabIndex}`);
                 }
+
+                // Try to focus a space-switcher button via Tab key
+                await sidebarPage.evaluate(() => {
+                    const switcherBtn = document.querySelector('.space-switcher button, #spaceSwitcher button');
+                    if (switcherBtn) switcherBtn.focus();
+                });
+                await delay(300);
+
+                const focused = await sidebarPage.evaluate(() => {
+                    const active = document.activeElement;
+                    return (
+                        active &&
+                        active.tagName === 'BUTTON' &&
+                        active.closest('.space-switcher, #spaceSwitcher') !== null
+                    );
+                });
+
+                expect(focused).toBe(true);
+                logTestStep('Space-switcher button successfully focused');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'space-switcher-accessibility-failure');
                 throw error;
@@ -827,33 +715,24 @@ describe('Keyboard Shortcuts', () => {
 
                 logTestStep(`Found ${closeButtonInfo.total} close buttons`);
 
-                if (closeButtonInfo.total > 0) {
-                    const focusable = closeButtonInfo.buttons.filter(b => b.isFocusable);
-                    logTestStep(`${focusable.length}/${closeButtonInfo.total} close buttons are focusable`);
+                expect(closeButtonInfo.total).toBeGreaterThan(0);
+                const focusable = closeButtonInfo.buttons.filter(b => b.isFocusable);
+                logTestStep(`${focusable.length}/${closeButtonInfo.total} close buttons are focusable`);
 
-                    for (const btn of closeButtonInfo.buttons.slice(0, 3)) {
-                        logTestStep(`  Close button: <${btn.tagName}> tabIndex=${btn.tabIndex} title="${btn.title}"`);
-                    }
-
-                    // Try to focus a close button
-                    const focusResult = await sidebarPage.evaluate(() => {
-                        const closeBtn = document.querySelector('.tab-close');
-                        if (!closeBtn) return false;
-                        closeBtn.focus();
-                        return document.activeElement === closeBtn;
-                    });
-
-                    if (focusResult) {
-                        logTestStep('Close button successfully focused');
-                    } else {
-                        logTestStep('WARNING: Close button could not receive focus');
-                        logTestStep('Consider adding tabIndex="0" to close buttons for accessibility');
-                    }
-
-                    expect(closeButtonInfo.total).toBeGreaterThan(0);
-                } else {
-                    logTestStep('WARNING: No close buttons found on tabs');
+                for (const btn of closeButtonInfo.buttons.slice(0, 3)) {
+                    logTestStep(`  Close button: <${btn.tagName}> tabIndex=${btn.tabIndex} title="${btn.title}"`);
                 }
+
+                // Try to focus a close button
+                const focusResult = await sidebarPage.evaluate(() => {
+                    const closeBtn = document.querySelector('.tab-close');
+                    if (!closeBtn) return false;
+                    closeBtn.focus();
+                    return document.activeElement === closeBtn;
+                });
+
+                expect(focusResult).toBe(true);
+                logTestStep('Close button successfully focused');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'close-button-accessibility-failure');
                 throw error;

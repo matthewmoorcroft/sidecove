@@ -227,21 +227,18 @@ describe('Tab Management', () => {
                     }
                 });
 
-                if (closedTabId) {
-                    await delay(1500);
+                expect(closedTabId).not.toBeNull();
+                await delay(1500);
 
-                    // Close and reopen sidebar to see updated state
-                    await sidebarPage.close();
-                    sidebarPage = await openSidebar(browser, extensionId);
+                // Close and reopen sidebar to see updated state
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
 
-                    const finalTabs = await getSidebarTabs(sidebarPage);
-                    logTestStep(`Final tab count: ${finalTabs.length}`);
+                const finalTabs = await getSidebarTabs(sidebarPage);
+                logTestStep(`Final tab count: ${finalTabs.length}`);
 
-                    expect(finalTabs.length).toBeLessThan(initialCount);
-                    logTestStep('✓ Tab closed successfully');
-                } else {
-                    logTestStep('⚠ No tabs with tab IDs found to close');
-                }
+                expect(finalTabs.length).toBeLessThan(initialCount);
+                logTestStep('✓ Tab closed successfully');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'close-tab-failure');
                 throw error;
@@ -346,13 +343,8 @@ describe('Tab Management', () => {
                     });
                 });
 
-                if (menuShown) {
-                    logTestStep('✓ Context menu displayed');
-                } else {
-                    logTestStep('⚠ Context menu not detected (may use browser native menu)');
-                }
-                // Don't fail - the extension might use browser native context menu
-                expect(true).toBe(true);
+                expect(menuShown).toBe(true);
+                logTestStep('✓ Context menu displayed');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'tab-context-menu-failure');
                 throw error;
@@ -483,15 +475,9 @@ describe('Tab Management', () => {
                 // Check that at least one tab has a title different from the original
                 const navigatedTab = tabsAfter.find(tab => tab.title && tab.title.toLowerCase().includes('navigated'));
 
-                if (navigatedTab) {
-                    expect(navigatedTab.title).not.toBe(originalTitle);
-                    logTestStep(`✓ Tab title updated to: "${navigatedTab.title}"`);
-                } else {
-                    // Tab title may have changed but not to the expected value
-                    logTestStep('⚠ Navigated title not found, checking title changed');
-                    // At minimum, verify we still have tabs
-                    expect(tabsAfter.length).toBeGreaterThan(0);
-                }
+                expect(navigatedTab).toBeDefined();
+                expect(navigatedTab.title).not.toBe(originalTitle);
+                logTestStep(`✓ Tab title updated to: "${navigatedTab.title}"`);
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'tab-title-update-failure');
                 throw error;
@@ -542,22 +528,17 @@ describe('Tab Management', () => {
 
                 // Find the tab with the long title
                 const longTitleTab = titleHandling.find(t => t.titleLength > 50);
-                if (longTitleTab) {
-                    // Either text-overflow is set, or the content is clipped via overflow hidden
-                    const hasOverflowHandling =
-                        longTitleTab.textOverflow === 'ellipsis' ||
-                        longTitleTab.overflow === 'hidden' ||
-                        longTitleTab.whiteSpace === 'nowrap';
-                    logTestStep(
-                        `Title overflow handling - textOverflow: ${longTitleTab.textOverflow}, overflow: ${longTitleTab.overflow}, whiteSpace: ${longTitleTab.whiteSpace}`
-                    );
-                    expect(hasOverflowHandling).toBe(true);
-                    logTestStep('✓ Long tab title has proper overflow handling');
-                } else {
-                    // Title may have been truncated before display
-                    logTestStep('⚠ Long title tab not found - title may be truncated at source');
-                    expect(titleHandling.length).toBeGreaterThan(0);
-                }
+                expect(longTitleTab).toBeDefined();
+                // Either text-overflow is set, or the content is clipped via overflow hidden
+                const hasOverflowHandling =
+                    longTitleTab.textOverflow === 'ellipsis' ||
+                    longTitleTab.overflow === 'hidden' ||
+                    longTitleTab.whiteSpace === 'nowrap';
+                logTestStep(
+                    `Title overflow handling - textOverflow: ${longTitleTab.textOverflow}, overflow: ${longTitleTab.overflow}, whiteSpace: ${longTitleTab.whiteSpace}`
+                );
+                expect(hasOverflowHandling).toBe(true);
+                logTestStep('✓ Long tab title has proper overflow handling');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'long-title-failure');
                 throw error;
@@ -605,15 +586,9 @@ describe('Tab Management', () => {
 
                 logTestStep(`Total tabs: ${activeTabInfo.totalTabs}, Active tabs: ${activeTabInfo.activeTabs.length}`);
 
-                if (activeTabInfo.activeTabs.length > 0) {
-                    // There should be at most one active tab
-                    expect(activeTabInfo.activeTabs.length).toBeLessThanOrEqual(1);
-                    logTestStep(`✓ Active tab identified: "${activeTabInfo.activeTabs[0].title}"`);
-                } else {
-                    // Active tab styling may not be applied in sidebar context
-                    logTestStep('⚠ No active tab class detected (may use different indicator)');
-                    expect(activeTabInfo.totalTabs).toBeGreaterThan(0);
-                }
+                // Exactly one row is marked as the active tab.
+                expect(activeTabInfo.activeTabs).toHaveLength(1);
+                logTestStep(`✓ Active tab identified: "${activeTabInfo.activeTabs[0].title}"`);
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'active-tab-failure');
                 throw error;

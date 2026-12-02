@@ -1,6 +1,7 @@
 import path from 'node:path';
 import js from '@eslint/js';
 import globals from 'globals';
+import requireAssertion from './scripts/lint-require-assertion.js';
 
 // Folder boundaries (see AGENTS.md): a context may import its own folder and src/shared/,
 // shared/ imports no context, and contexts never import each other. The rule resolves each
@@ -121,5 +122,32 @@ export default [
     {
         files: ['tests/unit/**/*.js'],
         languageOptions: { globals: { ...globals.webextensions } }
+    },
+    {
+        // A test must be able to fail: it checks something, and a problem fails it rather than
+        // printing a warning and passing.
+        files: ['tests/**/*.test.js'],
+        plugins: { tests: { rules: { 'require-assertion': requireAssertion } } },
+        rules: {
+            'tests/require-assertion': 'error',
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "CallExpression[callee.name='logTestStep'] > Literal[value=/^(⚠|WARNING)/]",
+                    message: 'Fail the test with expect() instead of logging a warning and passing.'
+                },
+                {
+                    selector:
+                        "CallExpression[callee.name='logTestStep'] > TemplateLiteral > TemplateElement:first-child[value.raw=/^(⚠|WARNING)/]",
+                    message: 'Fail the test with expect() instead of logging a warning and passing.'
+                }
+            ]
+        }
+    },
+    {
+        // Open pull requests rewrite these: #119 drag-drop.test.js, #129 the Escape test in
+        // keyboard.test.js. Make them errors again once both have merged.
+        files: ['tests/e2e/drag-drop.test.js', 'tests/e2e/keyboard.test.js'],
+        rules: { 'tests/require-assertion': 'warn', 'no-restricted-syntax': 'warn' }
     }
 ];
