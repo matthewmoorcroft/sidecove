@@ -52,9 +52,16 @@ test.each(cases)('a profile from %s keeps its spaces, favorites and settings aft
                 autoArchiveEnabled: true,
                 autoArchiveIdleMinutes: 90
             });
+            // An archived page, in the shape every release saves.
+            await chrome.storage.local.set({
+                archivedTabs: [
+                    { url: 'https://example.com/archived', name: 'Archived page', spaceId: work.id, archivedAt: 1 }
+                ]
+            });
         });
         before = await snapshot(page);
         expect(before.spaces.map(space => space.name)).toEqual(expect.arrayContaining(['Home', 'Work']));
+        expect(before.archive.map(entry => entry.url)).toEqual(['https://example.com/archived']);
     } finally {
         await browser.close();
     }
@@ -283,8 +290,58 @@ describe('favorites saved on update', () => {
                                 spaceId
                             });
                     }
-                    return ids;
+                    // A custom name on one tab, and a pinned tab of Work in this window (the panel
+                    // pins only tabs of its own window).
+                    const [named] = await chrome.tabs.query({ url: `${base}/up-work` });
+                    const { tabNameOverridesById = {} } = await chrome.storage.local.get('tabNameOverridesById');
+                    await chrome.storage.local.set({
+                        tabNameOverridesById: {
+                            ...tabNameOverridesById,
+                            [named.id]: { name: 'Renamed work page', originalDomain: '127.0.0.1' }
+                        }
+                    });
+                    const pin = await chrome.tabs.create({ url: `${base}/pin-work`, active: false });
+                    for (let i = 0; i < 100 && (await chrome.tabs.get(pin.id)).status !== 'complete'; i++)
+                        await sleep(100);
+                    await chrome.runtime.sendMessage({
+                        type: 'spaceStore',
+                        action: 'assign',
+                        tabId: pin.id,
+                        spaceId: ids.workId
+                    });
+                    await chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: pin.id });
+                    return { ...ids, pinTabId: pin.id };
                 }, base);
+                // The pin is made: Work keeps the tab as a pinned tab, bound to a new bookmark.
+                await page.waitForFunction(
+                    async ({ pinTabId, workId }) => {
+                        const { spaces, pinnedTabStatesById = {} } = await chrome.storage.local.get([
+                            'spaces',
+                            'pinnedTabStatesById'
+                        ]);
+                        return (
+                            spaces.find(s => s.id === workId)?.spaceBookmarks.includes(pinTabId) &&
+                            pinnedTabStatesById[pinTabId]?.bookmarkId
+                        );
+                    },
+                    { polling: 100, timeout: 15000 },
+                    ids
+                );
+                ids.pinBookmarkId = await page.evaluate(
+                    async id =>
+                        (await chrome.storage.local.get('pinnedTabStatesById')).pinnedTabStatesById[id].bookmarkId,
+                    ids.pinTabId
+                );
+                // Each record saved, with the name and the pin, for the restart to bring back.
+                await page.waitForFunction(
+                    async base => {
+                        const { spaceTabSnapshot = [] } = await chrome.storage.local.get('spaceTabSnapshot');
+                        const at = path => spaceTabSnapshot.find(record => record.url === `${base}/${path}`);
+                        return at('up-work')?.nameOverride && at('pin-work')?.pinnedState;
+                    },
+                    { polling: 100, timeout: 15000 },
+                    base
+                );
                 // Give Chrome a moment to write the session it restores.
                 await new Promise(resolve => setTimeout(resolve, 1500));
                 const saved = await page.evaluate(
@@ -334,6 +391,26 @@ describe('favorites saved on update', () => {
                     home: [ids.homeId],
                     same: [ids.homeId, ids.workId].sort()
                 });
+                // The custom name and the pinned tab come back on the tabs Chrome restored.
+                const kept = await page.evaluate(
+                    async (base, workId) => {
+                        const [named] = await chrome.tabs.query({ url: `${base}/up-work` });
+                        const [pin] = await chrome.tabs.query({ url: `${base}/pin-work` });
+                        const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+                        const { tabNameOverridesById = {}, pinnedTabStatesById = {} } = await chrome.storage.local.get([
+                            'tabNameOverridesById',
+                            'pinnedTabStatesById'
+                        ]);
+                        return {
+                            name: tabNameOverridesById[named.id]?.name,
+                            pinned: spaces.find(s => s.id === workId).spaceBookmarks.includes(pin?.id),
+                            bookmarkId: pinnedTabStatesById[pin?.id]?.bookmarkId
+                        };
+                    },
+                    base,
+                    ids.workId
+                );
+                expect(kept).toEqual({ name: 'Renamed work page', pinned: true, bookmarkId: ids.pinBookmarkId });
                 const saved = await page.evaluate(
                     async () => (await chrome.storage.local.get('spaceTabSnapshot')).spaceTabSnapshot
                 );

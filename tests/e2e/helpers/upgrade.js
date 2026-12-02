@@ -107,7 +107,7 @@ export async function createWorkSpace(page) {
     );
 }
 
-// Everything a user would lose: spaces, the bookmark tree under Sidecove, and settings.
+// Everything a user would lose: spaces, the bookmark tree under Sidecove, settings and the archive.
 export const snapshot = page =>
     page.evaluate(async () => {
         const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
@@ -123,6 +123,7 @@ export const snapshot = page =>
         return {
             spaces: spaces.map(({ id, name, color, bookmarkFolderId }) => ({ id, name, color, bookmarkFolderId })),
             bookmarks: root ? await tree(root.id) : null,
-            settings: await chrome.storage.sync.get(null)
+            settings: await chrome.storage.sync.get(null),
+            archive: (await chrome.storage.local.get('archivedTabs')).archivedTabs || []
         };
     });
