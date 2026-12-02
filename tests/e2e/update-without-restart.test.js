@@ -33,6 +33,21 @@ beforeAll(async () => {
 afterAll(() => new Promise(resolve => server.close(resolve)));
 
 const PATHS = ['mid-home', 'mid-work', 'mid-pin'];
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// While the extension reloads, Chrome blocks its pages, so the panel opens once it is back.
+async function openSidebarAfterReload(browser, extensionId) {
+    for (let attempt = 0; ; attempt++) {
+        const before = new Set(await browser.pages());
+        try {
+            return await openSidebar(browser, extensionId);
+        } catch (error) {
+            for (const page of await browser.pages()) if (!before.has(page)) await page.close().catch(() => {});
+            if (attempt >= 40 || !/ERR_BLOCKED_BY_CLIENT|ERR_ABORTED/.test(error.message)) throw error;
+            await sleep(500);
+        }
+    }
+}
 
 // Where each page's tab is: its id, its space and section, its custom name and its favorite link.
 const layout = (page, base) =>
@@ -143,7 +158,7 @@ test.each(cases)(
             // The panel page closes as the extension reloads.
             await page.evaluate(() => chrome.runtime.reload()).catch(() => {});
 
-            page = await openSidebar(browser, extensionId);
+            page = await openSidebarAfterReload(browser, extensionId);
             await page.waitForFunction(
                 async version =>
                     (await chrome.runtime.sendMessage({ action: 'workerVersion' }).catch(() => null))?.version ===
