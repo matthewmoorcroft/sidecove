@@ -11,6 +11,8 @@ import { launchBrowserWithExtension, openSidebar } from './helpers/extension-hel
 // delimiter; CI sets it to the latest release and to 1.1.0. Without it, the current build
 // is installed first, relabelled as FALLBACK_PREVIOUS_VERSION.
 const FALLBACK_PREVIOUS_VERSION = '1.1.0';
+// The first release whose saved tab records note each tab's window and place.
+const RECORDS_WITH_WINDOW = '1.4.1';
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist');
 const manifestVersion = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
 const currentVersion = manifestVersion(dist);
@@ -339,9 +341,10 @@ describe('favorites saved on update', () => {
         }
     );
 
-    // The tabs' saved records change shape in this version (each also notes its window and place).
-    // A profile saved by the release before has the old records; after updating and restarting, each
-    // tab is back in its space, and the next save writes the new shape.
+    // The tabs' saved records changed shape in 1.4.1 (each also notes its window and place). A profile
+    // saved by an earlier release has the old records, and one saved by 1.4.1 or later the new ones;
+    // either way, after updating and restarting, each tab is back in its space, and the next save
+    // writes the new shape.
     test.each(cases)(
         'a profile from %s brings each tab back to its space after updating and restarting',
         async (_, previous) => {
@@ -389,9 +392,16 @@ describe('favorites saved on update', () => {
                 const saved = await page.evaluate(
                     async () => (await chrome.storage.local.get('spaceTabSnapshot')).spaceTabSnapshot
                 );
-                expect(saved.filter(record => record.url.includes('/up-'))).toHaveLength(4);
-                // A real earlier release saves the records without a window or place.
-                if (previous) expect(saved.some(record => 'windowId' in record)).toBe(false);
+                const records = saved.filter(record => record.url.includes('/up-'));
+                expect(records).toHaveLength(4);
+                // Prove which shape the update starts from, so both shapes are shown to come back.
+                if (previous) {
+                    const newShape = !newer(RECORDS_WITH_WINDOW, manifestVersion(previous));
+                    expect(records.map(record => Number.isInteger(record.windowId))).toEqual(
+                        records.map(() => newShape)
+                    );
+                    expect(records.map(record => Number.isInteger(record.index))).toEqual(records.map(() => newShape));
+                }
             } finally {
                 await browser.close();
             }

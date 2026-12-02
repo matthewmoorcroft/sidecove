@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Right-clicking a row inside a folder opens only that row's menu.** Right-clicking a favorite, an open tab or a selection of rows inside a folder in a space's pinned tabs opened the row's menu and the folder's menu at once, one on top of the other. Now only the menu of what you right-clicked opens: the row's own menu, or the selection's menu. Right-clicking the folder itself still opens the folder's menu. Also, a right-click menu that was already open now closes when you right-click something else, so a folder's menu and a row's menu never stay open together. No new permissions.
+
 ## 1.4.1
 
 Sidecove can now import your spaces, pinned tabs and folders from Arc, offers 11 space colours and a colour picker for any other colour, and has a setting that lets links from a pinned tab open as new pinned tabs. Its own settings page and setup guide now show in the tab list, duplicating a favorite gives an ordinary tab, closing a duplicated tab closes only that tab, and a number of rare mistakes with windows, archiving and restarts are fixed. No new permissions.
