@@ -32,8 +32,11 @@ never Chrome's own page menu (Back, Forward, Reload, Inspect).
       empty space below the last tab: the space menu.
 - [ ] A favorite with its tab closed: **Open**, **Rename Favorite** and **Add to Favorites** each
       work (it opens; its name changes; it shows in the top bar and stays in the space).
-- [ ] Other empty parts of the panel (the line above **Clear**, **Clear**, **New Tab**, the
-      favorites bar, the back and reload bar): no Sidecove menu and no Chrome page menu.
+- [ ] A favorite in the favorites bar at the top, right-click and Control-click: **Copy Link**,
+      **Mute Tab**, **Duplicate Tab**, **Close Tab** and **Remove from Favorites**; the
+      Control-click does not switch to its tab. A dimmed one (tab closed): **Remove from Favorites**.
+- [ ] Other empty parts of the panel (the line above **Clear**, **Clear**, **New Tab**, the empty
+      part of the favorites bar, the back and reload bar): no Sidecove menu and no Chrome page menu.
 - [ ] The search box and a tab name being renamed: Chrome's text menu (Copy, Paste) still shows.
 
 With a menu open, each of these closes it, and leaves no other menu open:

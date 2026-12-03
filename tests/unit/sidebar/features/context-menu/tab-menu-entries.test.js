@@ -21,7 +21,8 @@ const everyAction = {
     duplicate: noop,
     close: noop,
     archive: noop,
-    removeBookmark: noop
+    removeBookmark: noop,
+    removeFavorite: noop
 };
 const splitEntries = [{ label: 'Split View with…', submenu: [{ label: 'New Tab', action: noop }] }];
 const moveEntries = [{ label: 'Work', action: noop }];
@@ -121,10 +122,27 @@ test('the three row types read the same, apart from what a type cannot do', () =
         '-',
         'Close Tab'
     ]);
+    assert.deepEqual(text('favoriteBar'), [
+        'Copy Link',
+        '-',
+        'Mute Tab',
+        '-',
+        'Duplicate Tab',
+        '-',
+        'Close Tab',
+        'Remove from Favorites'
+    ]);
+});
+
+test('only a favorite in the top bar offers Remove from Favorites', () => {
+    assert.ok(ids(menu('favoriteBar')).includes('removeFavorite'));
+    for (const kind of ['tab', 'pinned', 'saved', 'otherWindow'])
+        assert.equal(ids(menu(kind)).includes('removeFavorite'), false, kind);
 });
 
 test('Close Tab is offered wherever there is an open tab, pinned tabs included', () => {
-    for (const kind of ['tab', 'pinned', 'otherWindow']) assert.ok(ids(menu(kind)).includes('close'), kind);
+    for (const kind of ['tab', 'pinned', 'otherWindow', 'favoriteBar'])
+        assert.ok(ids(menu(kind)).includes('close'), kind);
     assert.equal(ids(menu('saved')).includes('close'), false);
 });
 
