@@ -153,6 +153,16 @@ async function expectNone() {
     expect(await openPopupCount(page)).toBe(0);
 }
 
+// Switching space makes Sidecove open and activate tabs a moment later, which can put another tab in
+// front of the panel; a hidden page draws no frames, so clicks on it hang. Bring it back after they land.
+async function showPanel() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await page.bringToFront();
+        await sleep(500);
+    }
+    await page.waitForFunction(() => document.visibilityState === 'visible');
+}
+
 async function whileVisible(selector) {
     await page.waitForSelector(selector, { visible: true });
 }
@@ -218,10 +228,18 @@ beforeAll(async () => {
     );
     await page.waitForSelector(`${folderRow(ids.inner)} ${rowFor('deep')}`);
     for (const id of [ids.outer, ids.inner]) {
-        if (await page.$eval(folderRow(id), el => el.classList.contains('collapsed'))) {
-            await page.click(`${folderRow(id)} > .folder-header`);
-        }
-        await page.waitForSelector(`${folderRow(id)}:not(.collapsed)`);
+        // Click only while it is still collapsed: a redraw just after start can undo a single click.
+        await page.waitForFunction(
+            selector => {
+                const folder = document.querySelector(selector);
+                if (!folder) return false;
+                if (!folder.classList.contains('collapsed')) return true;
+                folder.querySelector(':scope > .folder-header')?.click();
+                return false;
+            },
+            { polling: 250 },
+            folderRow(id)
+        );
     }
     // Favorites get their tabs the way a person opens them; Strip stays collapsed, so its open
     // tab shows in the folder's strip.
@@ -246,6 +264,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+    await page.bringToFront();
     await closeAll(page);
     await page.mouse.move(5, 995);
 });
@@ -400,7 +419,7 @@ describe('the close rule', () => {
             { polling: 100 },
             homeId
         );
-        await page.bringToFront();
+        await showPanel();
         await whileVisible(`.space.active ${rowFor('plain')}[data-tab-id]`);
     });
 
