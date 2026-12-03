@@ -13,7 +13,6 @@ const everyAction = {
     open: noop,
     copyLink: noop,
     rename: noop,
-    renameFavorite: noop,
     setMuted: noop,
     replaceUrl: noop,
     addToFavorites: noop,
@@ -105,7 +104,7 @@ test('the three row types read the same, apart from what a type cannot do', () =
         'Open',
         'Copy Link',
         '-',
-        'Rename Favorite',
+        'Rename Tab',
         '-',
         'Add to Favorites',
         'Move to Space',
@@ -186,14 +185,21 @@ test('split view is only offered to ordinary tabs', () => {
 
 test('a favorite with no open tab opens, is renamed and goes to the top bar, but has no tab to act on', () => {
     const offered = ids(menu('saved'));
-    for (const id of ['open', 'renameFavorite', 'addToFavorites']) assert.ok(offered.includes(id), id);
-    for (const id of ['rename', 'mute', 'duplicate', 'close', 'archive', 'pin', 'unpin'])
+    for (const id of ['open', 'rename', 'addToFavorites']) assert.ok(offered.includes(id), id);
+    for (const id of ['mute', 'duplicate', 'close', 'archive', 'pin', 'unpin'])
         assert.equal(offered.includes(id), false, id);
 });
 
-test('only a favorite with no open tab offers Open and Rename Favorite', () => {
-    for (const kind of ['tab', 'pinned', 'otherWindow']) {
+test('only a favorite with no open tab offers Open', () => {
+    for (const kind of ['tab', 'pinned', 'otherWindow', 'favoriteBar'])
         assert.equal(ids(menu(kind)).includes('open'), false, kind);
-        assert.equal(ids(menu(kind)).includes('renameFavorite'), false, kind);
+});
+
+test('a pinned tab says Rename Tab whether its tab is open or closed', () => {
+    for (const kind of ['pinned', 'saved']) {
+        const rename = menu(kind)
+            .flatMap(({ entries }) => entries)
+            .find(entry => entry.id === 'rename');
+        assert.equal(rename?.label, 'Rename Tab', kind);
     }
 });

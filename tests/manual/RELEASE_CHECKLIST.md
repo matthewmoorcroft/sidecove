@@ -30,7 +30,7 @@ never Chrome's own page menu (Back, Forward, Reload, Inspect).
 - [ ] A folder header, and the folder inside it: the folder menu.
 - [ ] The space header (its icon, its name, the empty part), the space's chip at the bottom and
       empty space below the last tab: the space menu.
-- [ ] A favorite with its tab closed: **Open**, **Rename Favorite** and **Add to Favorites** each
+- [ ] A favorite with its tab closed: **Open**, **Rename Tab** and **Add to Favorites** each
       work (it opens; its name changes; it shows in the top bar and stays in the space).
 - [ ] A favorite in the favorites bar at the top, right-click and Control-click: **Copy Link**,
       **Mute Tab**, **Duplicate Tab**, **Close Tab** and **Remove from Favorites**; the

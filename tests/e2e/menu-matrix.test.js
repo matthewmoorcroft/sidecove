@@ -621,13 +621,13 @@ describe('a favorite with no open tab', () => {
     const spare = () => pinnedLoose('spare');
     const notOpen = () => `${spare()}.bookmark-only`;
 
-    test('offers Open, Rename Favorite and Add to Favorites besides its link, move and removal', async () => {
+    test('offers Open, Rename Tab and Add to Favorites besides its link, move and removal', async () => {
         await rightClick(page, notOpen());
         const [labels] = await openMenus(page);
         expect(labels).toEqual([
             'Open',
             'Copy Link',
-            'Rename Favorite',
+            'Rename Tab',
             'Add to Favorites',
             'Move to Space',
             'Remove Bookmark'
@@ -647,9 +647,9 @@ describe('a favorite with no open tab', () => {
         await page.waitForSelector(notOpen());
     });
 
-    test('Rename Favorite renames its bookmark', async () => {
+    test('Rename Tab renames its bookmark', async () => {
         await rightClick(page, notOpen());
-        await chooseItem('Rename Favorite');
+        await chooseItem('Rename Tab');
         const input = `${notOpen()} .tab-title-input`;
         await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
         await page.keyboard.type('Renamed spare');
@@ -670,7 +670,7 @@ describe('a favorite with no open tab', () => {
 
     test('Escape while renaming keeps the name', async () => {
         await rightClick(page, notOpen());
-        await chooseItem('Rename Favorite');
+        await chooseItem('Rename Tab');
         const input = `${notOpen()} .tab-title-input`;
         await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
         await page.keyboard.type('Not kept');
