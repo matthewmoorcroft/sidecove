@@ -33,6 +33,7 @@ SPACES
 - Separate your tabs into spaces, such as Work, Home or a project. Each space has its own colour and icon. Pick one of 11 colours chosen to look different from each other in light and dark mode, or any colour at all with the custom colour picker, and Sidecove keeps the text readable on it. Icons are line symbols or emoji. In dark mode each colour becomes a dark surface tinted with it, and Settings has a light and a dark picker for eight of the colours.
 - The space bar shows every space as an icon, or as a name chip if you prefer names. Switch with a click, the keyboard, or your mouse's side buttons.
 - Move a tab, pinned tab or folder to another space by dropping it on the space's icon, or from its right-click menu with Move to Space, which also takes you to that space.
+- Right-click a space's name, its icon in the space bar or the empty space below its tabs for its menu: icon, name, colour, new folder or delete.
 - New tabs open in the space you are using, including links opened from other apps. Links you open from a tab stack below it, in the order you opened them.
 - Switch to a space with no open tab and a New Tab opens in it. Close the tab you are on and you stay in the same space, unless it is the only tab of an empty space, where Chrome picks the next tab.
 
@@ -41,6 +42,7 @@ FAVOURITES AND PINNED TABS
 - With several windows open, every window can show the same tabs and favourites, one entry per page. A favourite with no tab in the window you are in is dimmed and opens there when you pick it. Turn off "Show tabs and favorites from all windows" in Settings to keep each window to its own.
 - Pinned tabs belong to a single space. Each space keeps its own pinned tabs and nested folders (up to four levels deep), and a folder can have its own icon.
 - An open pinned tab shows a minus button that closes the tab and keeps the pin; a closed one opens in its own new tab.
+- Right-click a closed pinned tab to open it, rename it or add it to your favourites.
 - Hold one tab over a pinned tab for a moment and drop it to make a folder of the two.
 - Duplicating a tab lists the copy directly below the original. Duplicating a favourite gives an ordinary tab, not a second favourite.
 - A link you open from a pinned tab opens at the top of the space's tab list. If you would rather keep it with the tab it came from, choose "Open as a new pinned tab" under "Links opened from a pinned tab" in Settings: it is pinned right under that tab, in the same folder. It is off until you turn it on.
