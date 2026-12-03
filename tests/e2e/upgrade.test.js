@@ -1,134 +1,32 @@
-import fs from 'node:fs';
 import { createServer } from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
+import {
+    cases,
+    createWorkSpace,
+    folders,
+    installPrevious,
+    installUpdate,
+    manifestVersion,
+    newer,
+    snapshot,
+    updateVersion,
+    useUpgradeFolders
+} from './helpers/upgrade.js';
 
-// Updating keeps every space, favorite and setting. An unpacked extension's ID comes from its
-// folder, so the update replaces the files in one folder and reuses the profile.
-// SIDECOVE_PREVIOUS_BUILD lists earlier builds' dist/ folders, separated by the path
-// delimiter; CI sets it to the latest release and to 1.1.0. Without it, the current build
-// is installed first, relabelled as FALLBACK_PREVIOUS_VERSION.
-const FALLBACK_PREVIOUS_VERSION = '1.1.0';
+// Updating keeps every space, favorite and setting. Each test installs an earlier release
+// (helpers/upgrade.js), uses it, closes Chrome, puts this build in its place and starts Chrome
+// again on the same profile.
 // The first release whose saved tab records note each tab's window and place.
 const RECORDS_WITH_WINDOW = '1.4.1';
-const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist');
-const manifestVersion = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
-const currentVersion = manifestVersion(dist);
-const previousBuilds = (process.env.SIDECOVE_PREVIOUS_BUILD || '').split(path.delimiter).filter(Boolean);
-// CI always provides real release builds; relabelling the current build there would hide a broken setup.
-if (!previousBuilds.length && process.env.CI) {
-    throw new Error('SIDECOVE_PREVIOUS_BUILD is empty in CI: the workflow did not build any earlier release.');
-}
-if (!previousBuilds.length) {
-    console.warn(
-        `SIDECOVE_PREVIOUS_BUILD is not set, so this relabels the current build as ${FALLBACK_PREVIOUS_VERSION} instead of installing a release.`
-    );
-}
 
-const parts = version => version.split('.').map(Number);
-const newer = (a, b) => {
-    const [x, y] = [parts(a), parts(b)];
-    for (let i = 0; i < Math.max(x.length, y.length); i++) {
-        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-    }
-    return false;
-};
-// Chrome only runs its update path for a higher version. Until the version is bumped for the
-// next release, the latest release has this build's version, so the update is labelled one step up.
-// A build older than the release would be a downgrade, which proves nothing about updating.
-const updateVersion = previous => {
-    if (newer(currentVersion, previous)) return currentVersion;
-    if (newer(previous, currentVersion)) {
-        throw new Error(
-            `This build (${currentVersion}) is older than release ${previous}; update the branch from main.`
-        );
-    }
-    const next = parts(previous);
-    if (next.length < 4) next.push(1);
-    else next[3]++;
-    return next.join('.');
-};
-
-let root, extensionDir, profileDir;
-
-function install(from, version = null) {
-    fs.rmSync(extensionDir, { recursive: true, force: true });
-    fs.cpSync(from, extensionDir, { recursive: true });
-    if (version) {
-        const manifestPath = path.join(extensionDir, 'manifest.json');
-        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, version }, null, 2));
-    }
-}
-
-// Puts this build in place of the previous one, as an update.
-function installUpdate(version) {
-    install(dist, version);
-    // Chrome keeps the service worker it cached for the profile when an unpacked folder is
-    // replaced, so the new background code would not run. A store update installs the new
-    // worker; dropping the cache gives the same here. Settings and bookmarks live elsewhere.
-    fs.rmSync(path.join(profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
-}
-
-// Everything a user would lose: spaces, the bookmark tree under Sidecove, and settings.
-const snapshot = page =>
-    page.evaluate(async () => {
-        const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
-        const [root] = (await chrome.bookmarks.search({ title: 'Sidecove' })).filter(node => !node.url);
-        const tree = async id =>
-            Promise.all(
-                (await chrome.bookmarks.getChildren(id)).map(async node =>
-                    node.url
-                        ? { title: node.title, url: node.url }
-                        : { title: node.title, children: await tree(node.id) }
-                )
-            );
-        return {
-            spaces: spaces.map(({ id, name, color, bookmarkFolderId }) => ({ id, name, color, bookmarkFolderId })),
-            bookmarks: root ? await tree(root.id) : null,
-            settings: await chrome.storage.sync.get(null)
-        };
-    });
-
-// Makes a space called Work in the panel, in a way every release's panel supports.
-async function createWorkSpace(page) {
-    await page.$eval('#addSpaceBtn', button => button.click());
-    await page.$eval('#newSpaceName', input => {
-        input.value = 'Work';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await page.$eval('#spaceColor', select => {
-        select.value = 'blue';
-    });
-    await page.$eval('#createSpaceBtn', button => button.click());
-    await page.waitForFunction(
-        () => document.querySelector('#spaceSwitcher button.active')?.textContent.includes('Work'),
-        { polling: 100 }
-    );
-}
-
-beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'sidecove-upgrade-'));
-    extensionDir = path.join(root, 'extension');
-    profileDir = path.join(root, 'profile');
-});
-
-afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-});
-
-const cases = previousBuilds.length
-    ? previousBuilds.map(dir => [manifestVersion(dir), dir])
-    : [[`${FALLBACK_PREVIOUS_VERSION} (relabelled current build)`, null]];
+useUpgradeFolders();
 
 test.each(cases)('a profile from %s keeps its spaces, favorites and settings after updating', async (_, previous) => {
-    install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
-    const previousVersion = manifestVersion(extensionDir);
+    installPrevious(previous);
+    const previousVersion = manifestVersion(folders.extensionDir);
     let { browser, extensionId } = await launchBrowserWithExtension({
-        extensionPath: extensionDir,
-        userDataDir: profileDir
+        extensionPath: folders.extensionDir,
+        userDataDir: folders.profileDir
     });
     let page, before;
     try {
@@ -154,9 +52,16 @@ test.each(cases)('a profile from %s keeps its spaces, favorites and settings aft
                 autoArchiveEnabled: true,
                 autoArchiveIdleMinutes: 90
             });
+            // An archived page, in the shape every release saves.
+            await chrome.storage.local.set({
+                archivedTabs: [
+                    { url: 'https://example.com/archived', name: 'Archived page', spaceId: work.id, archivedAt: 1 }
+                ]
+            });
         });
         before = await snapshot(page);
         expect(before.spaces.map(space => space.name)).toEqual(expect.arrayContaining(['Home', 'Work']));
+        expect(before.archive.map(entry => entry.url)).toEqual(['https://example.com/archived']);
     } finally {
         await browser.close();
     }
@@ -164,8 +69,8 @@ test.each(cases)('a profile from %s keeps its spaces, favorites and settings aft
     const updatedVersion = updateVersion(previousVersion);
     installUpdate(updatedVersion);
     ({ browser, extensionId } = await launchBrowserWithExtension({
-        extensionPath: extensionDir,
-        userDataDir: profileDir
+        extensionPath: folders.extensionDir,
+        userDataDir: folders.profileDir
     }));
     try {
         page = await openSidebar(browser, extensionId);
@@ -204,10 +109,10 @@ describe('favorites saved on update', () => {
 
     test.each(favoriteCases)('a profile from %s keeps its favorites, all windows %s', async (_, setting, previous) => {
         const on = setting === 'on';
-        install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
+        installPrevious(previous);
         let { browser, extensionId } = await launchBrowserWithExtension({
-            extensionPath: extensionDir,
-            userDataDir: profileDir
+            extensionPath: folders.extensionDir,
+            userDataDir: folders.profileDir
         });
         try {
             const page = await openSidebar(browser, extensionId);
@@ -233,10 +138,10 @@ describe('favorites saved on update', () => {
             await browser.close();
         }
 
-        installUpdate(updateVersion(manifestVersion(extensionDir)));
+        installUpdate(updateVersion(manifestVersion(folders.extensionDir)));
         ({ browser, extensionId } = await launchBrowserWithExtension({
-            extensionPath: extensionDir,
-            userDataDir: profileDir,
+            extensionPath: folders.extensionDir,
+            userDataDir: folders.profileDir,
             args: ['--restore-last-session']
         }));
         try {
@@ -282,10 +187,10 @@ describe('favorites saved on update', () => {
     test.each(cases)(
         'a profile from %s keeps its data and reopens a closed window after updating',
         async (_, previous) => {
-            install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
+            installPrevious(previous);
             let { browser, extensionId } = await launchBrowserWithExtension({
-                extensionPath: extensionDir,
-                userDataDir: profileDir
+                extensionPath: folders.extensionDir,
+                userDataDir: folders.profileDir
             });
             let before;
             try {
@@ -303,10 +208,10 @@ describe('favorites saved on update', () => {
                 await browser.close();
             }
 
-            installUpdate(updateVersion(manifestVersion(extensionDir)));
+            installUpdate(updateVersion(manifestVersion(folders.extensionDir)));
             ({ browser, extensionId } = await launchBrowserWithExtension({
-                extensionPath: extensionDir,
-                userDataDir: profileDir
+                extensionPath: folders.extensionDir,
+                userDataDir: folders.profileDir
             }));
             try {
                 const page = await openSidebar(browser, extensionId);
@@ -348,10 +253,10 @@ describe('favorites saved on update', () => {
     test.each(cases)(
         'a profile from %s brings each tab back to its space after updating and restarting',
         async (_, previous) => {
-            install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
+            installPrevious(previous);
             let { browser, extensionId } = await launchBrowserWithExtension({
-                extensionPath: extensionDir,
-                userDataDir: profileDir
+                extensionPath: folders.extensionDir,
+                userDataDir: folders.profileDir
             });
             let ids;
             try {
@@ -385,8 +290,58 @@ describe('favorites saved on update', () => {
                                 spaceId
                             });
                     }
-                    return ids;
+                    // A custom name on one tab, and a pinned tab of Work in this window (the panel
+                    // pins only tabs of its own window).
+                    const [named] = await chrome.tabs.query({ url: `${base}/up-work` });
+                    const { tabNameOverridesById = {} } = await chrome.storage.local.get('tabNameOverridesById');
+                    await chrome.storage.local.set({
+                        tabNameOverridesById: {
+                            ...tabNameOverridesById,
+                            [named.id]: { name: 'Renamed work page', originalDomain: '127.0.0.1' }
+                        }
+                    });
+                    const pin = await chrome.tabs.create({ url: `${base}/pin-work`, active: false });
+                    for (let i = 0; i < 100 && (await chrome.tabs.get(pin.id)).status !== 'complete'; i++)
+                        await sleep(100);
+                    await chrome.runtime.sendMessage({
+                        type: 'spaceStore',
+                        action: 'assign',
+                        tabId: pin.id,
+                        spaceId: ids.workId
+                    });
+                    await chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: pin.id });
+                    return { ...ids, pinTabId: pin.id };
                 }, base);
+                // The pin is made: Work keeps the tab as a pinned tab, bound to a new bookmark.
+                await page.waitForFunction(
+                    async ({ pinTabId, workId }) => {
+                        const { spaces, pinnedTabStatesById = {} } = await chrome.storage.local.get([
+                            'spaces',
+                            'pinnedTabStatesById'
+                        ]);
+                        return (
+                            spaces.find(s => s.id === workId)?.spaceBookmarks.includes(pinTabId) &&
+                            pinnedTabStatesById[pinTabId]?.bookmarkId
+                        );
+                    },
+                    { polling: 100, timeout: 15000 },
+                    ids
+                );
+                ids.pinBookmarkId = await page.evaluate(
+                    async id =>
+                        (await chrome.storage.local.get('pinnedTabStatesById')).pinnedTabStatesById[id].bookmarkId,
+                    ids.pinTabId
+                );
+                // Each record saved, with the name and the pin, for the restart to bring back.
+                await page.waitForFunction(
+                    async base => {
+                        const { spaceTabSnapshot = [] } = await chrome.storage.local.get('spaceTabSnapshot');
+                        const at = path => spaceTabSnapshot.find(record => record.url === `${base}/${path}`);
+                        return at('up-work')?.nameOverride && at('pin-work')?.pinnedState;
+                    },
+                    { polling: 100, timeout: 15000 },
+                    base
+                );
                 // Give Chrome a moment to write the session it restores.
                 await new Promise(resolve => setTimeout(resolve, 1500));
                 const saved = await page.evaluate(
@@ -406,10 +361,10 @@ describe('favorites saved on update', () => {
                 await browser.close();
             }
 
-            installUpdate(updateVersion(manifestVersion(extensionDir)));
+            installUpdate(updateVersion(manifestVersion(folders.extensionDir)));
             ({ browser, extensionId } = await launchBrowserWithExtension({
-                extensionPath: extensionDir,
-                userDataDir: profileDir,
+                extensionPath: folders.extensionDir,
+                userDataDir: folders.profileDir,
                 args: ['--restore-last-session']
             }));
             try {
@@ -436,6 +391,26 @@ describe('favorites saved on update', () => {
                     home: [ids.homeId],
                     same: [ids.homeId, ids.workId].sort()
                 });
+                // The custom name and the pinned tab come back on the tabs Chrome restored.
+                const kept = await page.evaluate(
+                    async (base, workId) => {
+                        const [named] = await chrome.tabs.query({ url: `${base}/up-work` });
+                        const [pin] = await chrome.tabs.query({ url: `${base}/pin-work` });
+                        const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+                        const { tabNameOverridesById = {}, pinnedTabStatesById = {} } = await chrome.storage.local.get([
+                            'tabNameOverridesById',
+                            'pinnedTabStatesById'
+                        ]);
+                        return {
+                            name: tabNameOverridesById[named.id]?.name,
+                            pinned: spaces.find(s => s.id === workId).spaceBookmarks.includes(pin?.id),
+                            bookmarkId: pinnedTabStatesById[pin?.id]?.bookmarkId
+                        };
+                    },
+                    base,
+                    ids.workId
+                );
+                expect(kept).toEqual({ name: 'Renamed work page', pinned: true, bookmarkId: ids.pinBookmarkId });
                 const saved = await page.evaluate(
                     async () => (await chrome.storage.local.get('spaceTabSnapshot')).spaceTabSnapshot
                 );

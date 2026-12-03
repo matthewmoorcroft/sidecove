@@ -5,6 +5,7 @@
 ### Fixes
 
 - **Behind the scenes, which you will not notice:** new unit tests load the whole service worker and record what it does today when tabs change: two quick tab switches both count as use, so auto-archive closes neither tab; a new tab is filed before links from pinned tabs are handled, so a link from a pinned tab becomes a pinned tab and a duplicate does not; unpinning a top-bar favorite with the side panel closed returns it to its own space; an update installed while Chrome runs brings each tab back in its space with its name and favorite link; and a tab Chrome swaps for another keeps its space but loses its custom name, favorite link and idle time, a known gap. Tests only; Sidecove itself is unchanged.
+- **Behind the scenes, which you will not notice:** a new end-to-end test updates Sidecove while Chrome keeps running, the way most people get updates, and checks that every tab stays in its space and section with its custom name and favorite link, and that spaces, favorites, settings and the archive are unchanged. The upgrade test now also checks that the archive, a custom tab name and a pinned tab of a space survive an update and a restart. Tests only; Sidecove itself is unchanged.
 
 ## 1.4.3
 
