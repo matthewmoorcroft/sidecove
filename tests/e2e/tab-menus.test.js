@@ -87,13 +87,21 @@ describe('Tab menus', () => {
     // where this Chrome has it, so it is left out here and covered by split-view.test.js.
     async function menuOf(row) {
         await sidebar.evaluate(() => document.getElementById('tab-context-menu')?.remove());
-        await sidebar.$eval(`.space.active ${row}`, el => {
-            const r = el.getBoundingClientRect();
-            el.dispatchEvent(
-                new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 })
-            );
-        });
-        await sidebar.waitForSelector('#tab-context-menu .context-menu-item');
+        // A redraw just after a space switch can swallow the event, so ask again until the menu is there.
+        await sidebar.waitForFunction(
+            selector => {
+                if (document.querySelector('#tab-context-menu .context-menu-item')) return true;
+                const el = document.querySelector(`.space.active ${selector}`);
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                el.dispatchEvent(
+                    new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 })
+                );
+                return false;
+            },
+            { polling: 300 },
+            row
+        );
         return sidebar.$$eval('#tab-context-menu > *', nodes =>
             nodes
                 .map(node => (node.classList.contains('context-menu-separator') ? '-' : node.firstChild.textContent))
