@@ -25,11 +25,19 @@ export function spaceMenuEntries(space, anchor, x, y, deps) {
     ];
 }
 
-// Right-click on the space's header opens the menu. The router leaves the browser's own text menu
-// (copy, paste) on the name while it is being edited.
-export function attachSpaceHeaderMenu(menus, header, openMenu) {
-    menus.register(header, event => openMenu(event.clientX, event.clientY));
-    // The options dropdown has its own controls; a right-click there opens nothing.
-    const dropdown = header.querySelector('.space-options-dropdown');
-    if (dropdown) menus.register(dropdown, null);
+// Right-click on the space's header, or on empty space in its list, opens the menu, as in Arc.
+// Rows and folders register their own menus, and the innermost one answers. The router leaves the
+// browser's own text menu (copy, paste) on the name while it is being edited.
+export function attachSpaceMenus(menus, spaceElement, openMenu) {
+    const open = event => openMenu(event.clientX, event.clientY);
+    for (const selector of ['.space-header', '.space-content']) {
+        const element = spaceElement.querySelector(selector);
+        if (element) menus.register(element, open);
+    }
+    // Controls with their own job open nothing: the options dropdown, Clear (with its divider) and
+    // New Tab.
+    for (const selector of ['.space-options-dropdown', '.temp-header', '.new-tab-btn']) {
+        const element = spaceElement.querySelector(selector);
+        if (element) menus.register(element, null);
+    }
 }

@@ -18,7 +18,8 @@ const guarded =
     };
 
 // The right-click menu of a row in a space: an ordinary tab, a pinned tab, or a favorite with no
-// open tab. Which items each offers is decided in tab-menu-entries.js.
+// open tab. Which items each offers is decided in tab-menu-entries.js. `onRename` renames the
+// tab, or for a favorite with no open tab, the favorite.
 export function showTabContextMenu(
     x,
     y,
@@ -77,27 +78,35 @@ export function showTabContextMenu(
 
     const togglePin = () => chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: tab.id });
     const close = () => closeTab(row(), tab, isPinned, isBookmarkOnly);
+    const url = () => row().dataset.url || tab.url;
     const actions = {
+        // A favorite with no open tab opens as a click on its row would.
+        open: () => row().click(),
         // Favorites without an open tab can still share their link.
         copyLink: async () => {
-            let url = row().dataset.url || tab.url;
+            let link = url();
             if (!isBookmarkOnly && tab.id) {
                 try {
-                    url = (await chrome.tabs.get(tab.id)).url || url;
+                    link = (await chrome.tabs.get(tab.id)).url || link;
                 } catch {
                     /* closed meanwhile */
                 }
             }
-            if (await copyText(url)) showUrlCopyToast('Copied link');
+            if (await copyText(link)) showUrlCopyToast('Copied link');
         },
         rename: typeof onRename === 'function' ? onRename : null,
+        renameFavorite: typeof onRename === 'function' ? onRename : null,
         setMuted: value => chrome.tabs.update(tab.id, { muted: value }),
         // Arc-like: update the underlying space bookmark URL to the current tab URL.
         replaceUrl:
             typeof onReplaceBookmarkUrlWithCurrent === 'function'
                 ? () => onReplaceBookmarkUrlWithCurrent(tab, row())
                 : null,
-        addToFavorites: () => chrome.tabs.update(tab.id, { pinned: true }),
+        // The top bar holds Chrome's pinned tabs. A favorite with no open tab gets a new one there
+        // and stays in its space, as an open one does when its tab is pinned.
+        addToFavorites: isBookmarkOnly
+            ? () => chrome.tabs.create({ url: url(), pinned: true, active: false })
+            : () => chrome.tabs.update(tab.id, { pinned: true }),
         togglePin,
         duplicate: () => chrome.tabs.duplicate(tab.id),
         close,
