@@ -140,8 +140,16 @@ export async function closeSetupGuide(browser, extensionId, waitMs = 3000) {
  */
 export async function openSidebar(browser, extensionId, options = {}) {
     const sidebarUrl = `chrome-extension://${extensionId}/sidebar.html`;
-    const page = await browser.newPage();
-    await page.goto(sidebarUrl, { waitUntil: 'domcontentloaded' });
+    let page = await browser.newPage();
+    try {
+        await page.goto(sidebarUrl, { waitUntil: 'domcontentloaded' });
+    } catch (error) {
+        // Now and then Chrome closes the blank tab before the first navigation starts; open another.
+        if (!/frame was detached/.test(error.message)) throw error;
+        await page.close().catch(() => {});
+        page = await browser.newPage();
+        await page.goto(sidebarUrl, { waitUntil: 'domcontentloaded' });
+    }
     if (options.legacyBuild) {
         // Builds from before the marker can only be waited for with a fixed pause.
         await new Promise(r => setTimeout(r, 2000));
