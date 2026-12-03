@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Behind the scenes, which you will not notice:** new unit tests load the whole service worker and record what it does today when tabs change: two quick tab switches both count as use, so auto-archive closes neither tab; a new tab is filed before links from pinned tabs are handled, so a link from a pinned tab becomes a pinned tab and a duplicate does not; unpinning a top-bar favorite with the side panel closed returns it to its own space; an update installed while Chrome runs brings each tab back in its space with its name and favorite link; and a tab Chrome swaps for another keeps its space but loses its custom name, favorite link and idle time, a known gap. Tests only; Sidecove itself is unchanged.
+
 ## 1.4.3
 
 Right-click empty space in a space for its menu, as in Arc, and a favorite whose tab is closed now offers **Open**, **Rename Favorite** and **Add to Favorites**. Menus in the side panel now behave one way everywhere: only one menu, picker or colour panel is open at a time, Escape closes it, a folder's menu stays inside the panel, and the panel no longer shows Chrome's menu for web pages. The setup guide's Sidebar location step matches Chrome 150 and later again. This release includes 1.4.2, which did not reach the Chrome Web Store: right-clicking a tab or favorite inside a folder opens only its own menu. No new permissions.
