@@ -314,6 +314,7 @@ function applyColorOverrides() {
 
 // Function to update pinned favicons
 const updatePinnedFavicons = createPinnedFavorites({
+    isMac: /Mac/i.test(navigator.platform),
     getWindow: () => currentWindow,
     showsAllWindows: () => allWindowsSetting.enabled,
     getActiveSpaceId: () => activeSpaceId,
