@@ -132,13 +132,7 @@ import { createTabActivationHandler } from './features/tab-activation/tab-activa
 import { createSplitView } from './features/split-view/split-view.js';
 import { createSplitDrop } from './features/split-view/split-drop.js';
 import { placeNextTo } from './features/split-view/split-logic.js';
-import {
-    markSplitMember,
-    markSplitRows,
-    rowsOf,
-    splitRowsOf,
-    syncSplitActiveState
-} from './features/split-view/split-rows.js';
+import { markSplitMember, markSplitRows, rowsOf, splitRowsOf } from './features/split-view/split-rows.js';
 import { openArcImport } from './features/arc-import/arc-import-panel.js';
 import { wireSpaceOptionsMenu } from './features/space-options/space-options-menu.js';
 import { BookmarkUtils } from '../shared/bookmark-utils.js';
@@ -3430,7 +3424,6 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
             } else {
                 // It's a regular tab, just activate it
                 tabElement.classList.add('active');
-                syncSplitActiveState(document, tabElement);
                 await Utils.focusTab(tab.id);
                 // Store last active tab for the space
                 const space = ownerOf(spaces, tab.id);
