@@ -21,14 +21,17 @@ export function splitRowsOf(container) {
     }));
 }
 
-// Finds the partner row in the same split pair (an adjacent .tab carrying the same splitViewId).
+// The other half of the split block `tabElement` is drawn in, or null. Only rows markSplitRows
+// drew as a pair count: the pinned section shows split tabs as plain rows.
 export function splitPartnerOf(tabElement) {
     const splitId = tabElement?.dataset?.splitViewId;
     if (!splitId) return null;
-    for (const sibling of [tabElement.previousElementSibling, tabElement.nextElementSibling]) {
-        if (sibling?.classList?.contains('tab') && sibling.dataset?.splitViewId === splitId) return sibling;
-    }
-    return null;
+    const partner = tabElement.classList.contains('split-first')
+        ? tabElement.nextElementSibling
+        : tabElement.classList.contains('split-second')
+          ? tabElement.previousElementSibling
+          : null;
+    return partner?.dataset?.splitViewId === splitId ? partner : null;
 }
 
 // Keeps the active split-view partner highlight in sync with the active tab row: Chrome marks

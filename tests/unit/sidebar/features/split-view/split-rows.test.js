@@ -148,6 +148,7 @@ test('splitPartnerOf and syncSplitActiveState follow whichever half is active an
     const b = makeRow(2, { splitViewId: 77 });
     const c = makeRow(3);
     const container = makeContainer([a, b, c]);
+    markSplitRows(container, null);
 
     assert.equal(splitPartnerOf(a), b);
     assert.equal(splitPartnerOf(b), a);
@@ -163,5 +164,16 @@ test('splitPartnerOf and syncSplitActiveState follow whichever half is active an
 
     syncSplitActiveState(container, c);
     assert.equal(a.classList.contains('split-active'), false);
+    assert.equal(b.classList.contains('split-active'), false);
+});
+
+test('rows that share a split view but are not drawn as a pair get no partner highlight', () => {
+    // The pinned section never draws split blocks, so two open pinned tabs Chrome split stay plain rows.
+    const a = makeRow(1, { splitViewId: 31, active: true });
+    const b = makeRow(2, { splitViewId: 31 });
+    const container = makeContainer([a, b]);
+
+    assert.equal(splitPartnerOf(a), null);
+    syncSplitActiveState(container, a);
     assert.equal(b.classList.contains('split-active'), false);
 });
