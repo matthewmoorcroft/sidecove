@@ -14,7 +14,9 @@ import { setupNavButtons } from './features/nav-buttons/nav-buttons.js';
 import { markOtherWindowRow } from './features/all-windows/other-window-mark.js';
 import { createOpenHere } from './features/all-windows/open-here.js';
 import { moveToSpaceEntries } from './features/context-menu/space-menu-entries.js';
-import { folderMoveEntries, folderRenameEntries } from './features/context-menu/folder-menu-entries.js';
+import { deleteFolder, showFolderMenu } from './features/context-menu/folder-menu.js';
+import { liveFolder, liveRow } from './features/context-menu/live-target.js';
+import { menus, popups, watchPopups } from './features/popups/panel-popups.js';
 import { followFolderMove } from './features/folder-move/follow-folder.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
@@ -42,7 +44,8 @@ import { ChromeHelper } from './chrome-helper.js';
 import { paintSpaceColor, setSpaceColorVars } from './features/color-overrides/space-color-vars.js';
 import { setupSpaceColorMenu } from './features/space-colors/space-color-menu.js';
 import { showSpaceColorPopover } from './features/space-colors/space-color-popover.js';
-import { spaceMenuEntries, attachSpaceHeaderMenu } from './features/space-menu/space-menu.js';
+import { spaceMenuEntries, attachSpaceMenus } from './features/space-menu/space-menu.js';
+import { renameClosedFavorite } from './features/favorite-rename/favorite-rename.js';
 import { newSpaceChoice } from './features/space-colors/new-space-colors.js';
 import { applySpaceColor } from './features/space-colors/apply-space-color.js';
 import { watchArcImportRequests } from '../shared/arc-import-request.js';
@@ -63,7 +66,7 @@ import {
 import { createSpacePin } from '../shared/space-pin.js';
 import { SpacePatchQueue } from './space-patch-queue.js';
 import { RefreshCoordinator } from './refresh-coordinator.js';
-import { EditSessionRegistry } from './edit-sessions.js';
+import { EditSessionRegistry, disposeEditorsIn } from './edit-sessions.js';
 import { wireNewTabRow } from './features/new-tab/new-tab-row.js';
 import { wireExternalDrop } from './features/external-drop/external-drop.js';
 import { createLinkDropPosition, openDroppedLink } from './features/external-drop/link-drop-position.js';
@@ -118,7 +121,6 @@ import {
     handleEmptyContainerDrop,
     showUndoToast,
     showMenu,
-    appendMenuEntries,
     copyText,
     showUrlCopyToast
 } from './dom-manager.js';
@@ -201,14 +203,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 function disposeEditorsInElement(element) {
-    if (!element) return;
-    const dispose = node => {
-        if (node.matches?.('.tab[data-tab-id]')) editorSessions?.dispose('tab', node.dataset.tabId);
-        if (node.matches?.('.folder[data-bookmark-id]')) editorSessions?.dispose('folder', node.dataset.bookmarkId);
-        if (node.matches?.('.space[data-space-id]')) editorSessions?.dispose('space', node.dataset.spaceId);
-    };
-    dispose(element);
-    element.querySelectorAll?.('.tab[data-tab-id], .folder[data-bookmark-id], .space[data-space-id]').forEach(dispose);
+    if (editorSessions) disposeEditorsIn(editorSessions, element);
 }
 
 chrome.runtime.onMessage.addListener(message => {
@@ -319,6 +314,7 @@ function applyColorOverrides() {
 
 // Function to update pinned favicons
 const updatePinnedFavicons = createPinnedFavorites({
+    isMac: /Mac/i.test(navigator.platform),
     getWindow: () => currentWindow,
     showsAllWindows: () => allWindowsSetting.enabled,
     getActiveSpaceId: () => activeSpaceId,
@@ -413,6 +409,7 @@ async function activatePinnedTabByURL(bookmarkUrl, targetSpaceId, spaceName, boo
 // Initialize the sidebar when the DOM is loaded
 document.addEventListener('DOMContentLoaded', async () => {
     Logger.log('DOM loaded, initializing sidebar...');
+    watchPopups(document, window);
     await applyColorOverrides();
     watchFolderIcons();
 
@@ -855,9 +852,7 @@ function createSpaceElement(space) {
 
     // Set up space name input
     const nameInput = spaceElement.querySelector('.space-name');
-    attachSpaceHeaderMenu(spaceElement.querySelector('.space-header'), nameInput, (x, y) =>
-        showSpaceMenu(space, iconButton, x, y)
-    );
+    attachSpaceMenus(menus, spaceElement, (x, y) => showSpaceMenu(space, iconButton, x, y));
     nameInput.value = space.name;
     let spaceEditSession = null;
     nameInput.addEventListener('focus', () => {
@@ -1145,10 +1140,7 @@ async function updateSpaceSwitcher() {
             Logger.log('clicked for active', space);
             await openSpace(space.id);
         });
-        button.addEventListener('contextmenu', event => {
-            event.preventDefault();
-            showSpaceMenu(space, button, event.clientX, event.clientY);
-        });
+        menus.register(button, event => showSpaceMenu(space, button, event.clientX, event.clientY));
 
         // --- Drag Event Listeners for Buttons ---
         button.addEventListener('dragstart', e => {
@@ -1213,8 +1205,7 @@ function showSpaceMenu(space, anchor, x, y) {
             createNewFolder,
             showSpaceIconPicker,
             showSpaceColorPopover
-        }),
-        'tab-context-menu'
+        })
     );
 }
 
@@ -1502,7 +1493,11 @@ async function setActiveSpace(spaceId, updateTab = true, { initial = false, open
         if (activeEditor) document.activeElement.blur();
         editorSessions.dispose('folder-pending', activeSpaceId);
     }
-    if (activeSpaceId !== spaceId) clearSelection();
+    if (activeSpaceId !== spaceId) {
+        clearSelection();
+        // A menu or picker left open would act on a space that is no longer shown.
+        popups.close();
+    }
     activeSpaceId = spaceId;
     await pendingSpaceSaves;
     await spaceRequest('activate', { windowId: currentWindow.id, spaceId, initial });
@@ -2697,7 +2692,7 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
                         let folderEditSession = null;
                         // Set up folder toggle functionality
                         // Add context menu for folder
-                        setupFolderContextMenu(folderElement, space, item);
+                        setupFolderContextMenu(folderElement, space);
                         setupFolderDragHandlers(folderElement);
 
                         folderHeader.addEventListener('click', () => {
@@ -3444,16 +3439,22 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
     setupTabDragHandlers(tabElement);
 
     // --- Context Menu ---
-    tabElement.addEventListener('contextmenu', async e => {
-        e.preventDefault();
+    menus.register(tabElement, async (e, isCurrent) => {
         if (selection.size > 1 && selection.has(itemKey(tabElement))) {
-            showBulkMenu(e.clientX, e.clientY, selectedItems());
+            showBulkMenu(e.clientX, e.clientY, selectedItems(), isCurrent);
             return;
         }
         clearSelection();
         const onRename = isBookmarkOnly
-            ? null
-            : () => tabDetails.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+            ? () =>
+                  renameClosedFavorite(liveRow(tabElement) ?? tabElement, {
+                      bookmarks: chrome.bookmarks,
+                      editorSessions
+                  })
+            : () =>
+                  liveRow(tabElement)
+                      ?.querySelector('.tab-details')
+                      ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         // Read the live mute state alongside the space folders so the menu opens no later.
         const [muted, allBookmarkSpaceFolders, splitEntries] = await Promise.all([
             isBookmarkOnly || !tab.id
@@ -3465,6 +3466,7 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
             otherWindow ? [] : listSpaceFoldersWithIcons(),
             otherWindow || isPinned || isBookmarkOnly ? [] : splitView.tabEntries(tab.id)
         ]);
+        if (!isCurrent()) return;
         if (otherWindow) {
             const entries = otherWindowMenuEntries({
                 muted,
@@ -3477,7 +3479,7 @@ async function createTabElement(tab, isPinned = false, isBookmarkOnly = false) {
                     copyText,
                     showCopied: () => showUrlCopyToast('Copied link'),
                     moveTabToSpace,
-                    closeTab: () => closeTab(tabElement, tab)
+                    closeTab: () => closeTab(liveRow(tabElement) ?? tabElement, tab)
                 })
             });
             showMenu(e.pageX, e.pageY, entries);
@@ -3906,7 +3908,7 @@ async function pinItems(items) {
     });
 }
 
-async function showBulkMenu(x, y, elements) {
+async function showBulkMenu(x, y, elements, isCurrent = () => true) {
     // Snapshot now: the menu stays open while the rows may re-render.
     const items = elements.map(describeItem);
     const count = items.length;
@@ -3916,6 +3918,7 @@ async function showBulkMenu(x, y, elements) {
     const splitEntries = items.every(item => item.kind === 'tab' && item.tabId)
         ? await splitView.bulkEntries(items.map(item => item.tabId))
         : [];
+    if (!isCurrent()) return;
     showMenu(x, y, [
         { label: `${count} selected`, note: true },
         { label: `New Folder with ${plural(count)}`, action: () => createFolderFromItems(items) },
@@ -4690,137 +4693,31 @@ async function getTabsBoundToBookmark(space, bookmarkId) {
     );
 }
 
-// Reusable function to set up folder context menu
-function setupFolderContextMenu(folderElement, space, item = null) {
-    folderElement.addEventListener('contextmenu', async e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const contextMenu = document.createElement('div');
-        contextMenu.classList.add('context-menu');
-        contextMenu.style.position = 'fixed';
-        contextMenu.style.left = `${e.clientX}px`;
-        contextMenu.style.top = `${e.clientY}px`;
-
-        const spaceElement = folderElement.closest('.space');
-        const spaceFolder = await getSpaceBookmarkFolder(space);
-        const folderId = folderElement.dataset.bookmarkId;
-        // The same inline editor a double-click on the folder's name opens.
-        appendMenuEntries(
-            contextMenu,
-            folderRenameEntries({
-                folderId,
-                onRename: () =>
-                    folderElement
-                        .querySelector(':scope > .folder-header')
-                        ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+// A folder's right-click menu; rows and folders inside it answer their own right-clicks.
+function setupFolderContextMenu(folderElement, space) {
+    menus.register(folderElement, (event, isCurrent) =>
+        showFolderMenu(folderElement, event.clientX, event.clientY, isCurrent, {
+            chrome,
+            spaces,
+            space,
+            getSpaceBookmarkFolder,
+            canCreateFolder,
+            createNewFolder,
+            showFolderIconPicker,
+            moveToSpace: followFolderMove({
+                move: spaceId => moveItemsToSpace([describeItem(liveFolder(folderElement) ?? folderElement)], spaceId),
+                switchTo: openSpace
             }),
-            contextMenu
-        );
-        if (folderId && (await canCreateFolder(spaceFolder.id, folderId))) {
-            const newFolderOption = document.createElement('div');
-            newFolderOption.classList.add('context-menu-item');
-            newFolderOption.textContent = 'New Folder';
-            newFolderOption.addEventListener('click', async () => {
-                contextMenu.remove();
-                await createNewFolder(spaceElement, folderElement);
-            });
-            contextMenu.appendChild(newFolderOption);
-        }
-
-        const parentId = String(folderElement.parentElement.closest('.folder')?.dataset.bookmarkId || spaceFolder.id);
-        // Chrome reads a same-parent move index before removing the node, so moving to
-        // index + 1 is a no-op; swap by moving the later sibling to the earlier index.
-        const findSwap = (siblings, offset) => {
-            const folderIndex = siblings.findIndex(sibling => String(sibling.id) === String(folderId));
-            const neighborIndex = folderIndex + offset;
-            if (folderIndex === -1 || neighborIndex < 0 || neighborIndex >= siblings.length) return null;
-            return {
-                id: siblings[Math.max(folderIndex, neighborIndex)].id,
-                index: Math.min(folderIndex, neighborIndex)
-            };
-        };
-        const siblings = await chrome.bookmarks.getChildren(parentId);
-        // Folders render in bookmark order whatever the invert setting.
-        for (const [label, offset] of [
-            ['Move Up', -1],
-            ['Move Down', 1]
-        ]) {
-            if (!findSwap(siblings, offset)) continue;
-
-            const moveOption = document.createElement('div');
-            moveOption.classList.add('context-menu-item');
-            moveOption.textContent = label;
-            moveOption.addEventListener('click', async () => {
-                contextMenu.remove();
-                try {
-                    const swap = findSwap(await chrome.bookmarks.getChildren(parentId), offset);
-                    if (swap) await chrome.bookmarks.move(swap.id, { parentId, index: swap.index });
-                } catch (error) {
-                    Logger.error('Error moving folder:', error);
-                }
-            });
-            contextMenu.appendChild(moveOption);
-        }
-
-        if (folderId) {
-            const iconOption = document.createElement('div');
-            iconOption.classList.add('context-menu-item');
-            iconOption.textContent = 'Change Folder Icon…';
-            iconOption.addEventListener('click', () => {
-                contextMenu.remove();
-                showFolderIconPicker(folderElement);
-            });
-            contextMenu.appendChild(iconOption);
-        }
-
-        // The whole folder moves, as when it is dropped on a space chip, and you follow it.
-        if (folderId) {
-            appendMenuEntries(
-                contextMenu,
-                folderMoveEntries({
-                    spaces,
-                    currentSpaceId: spaceElement?.dataset.spaceId,
-                    onMove: followFolderMove({
-                        move: spaceId => moveItemsToSpace([describeItem(folderElement)], spaceId),
-                        switchTo: openSpace
-                    })
-                }),
-                contextMenu
-            );
-        }
-
-        const deleteOption = document.createElement('div');
-        deleteOption.classList.add('context-menu-item');
-        deleteOption.textContent = 'Delete Folder';
-        deleteOption.addEventListener('click', async () => {
-            if (confirm('Are you sure you want to delete this folder and all its contents?')) {
-                if (folderId) await chrome.bookmarks.removeTree(folderId);
-                const removedIds = [folderElement, ...folderElement.querySelectorAll('.folder')].map(
-                    element => element.dataset.bookmarkId
-                );
-                removeFolderIcons(chrome.storage.local, removedIds).catch(error =>
-                    Logger.error('Could not remove folder icons', error)
-                );
-                editorSessions.dispose('folder', folderId);
-                const parentFolder = folderElement.parentElement.closest('.folder');
-                disposeEditorsInElement(folderElement);
-                folderElement.remove();
-                if (parentFolder) updateFolderPlaceholder(parentFolder);
-                updatePinnedSectionPlaceholders();
-            }
-            contextMenu.remove();
-        });
-
-        contextMenu.appendChild(deleteOption);
-        document.body.appendChild(contextMenu);
-
-        // Close context menu when clicking outside
-        const closeContextMenu = e => {
-            if (!contextMenu.contains(e.target)) {
-                contextMenu.remove();
-                document.removeEventListener('click', closeContextMenu);
-            }
-        };
-        document.addEventListener('click', closeContextMenu);
-    });
+            deleteFolder: (element, folderId) =>
+                deleteFolder(element, folderId, {
+                    chrome,
+                    confirm: message => confirm(message),
+                    removeFolderIcons,
+                    editorSessions,
+                    disposeEditorsInElement,
+                    updateFolderPlaceholder,
+                    updatePinnedSectionPlaceholders
+                })
+        })
+    );
 }

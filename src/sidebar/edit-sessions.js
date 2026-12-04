@@ -64,3 +64,22 @@ export class EditSessionRegistry {
         if (!this.sessions.size) this.onIdle();
     }
 }
+
+// Ends the editors inside an element that is being removed, so a box that is gone never holds
+// redraws back. A favorite with no open tab is edited by its bookmark id (favorite-rename.js).
+const EDITED = [
+    ['.tab[data-tab-id]', 'tab', node => node.dataset.tabId],
+    ['.tab.bookmark-only[data-bookmark-id]', 'favorite', node => node.dataset.bookmarkId],
+    ['.folder[data-bookmark-id]', 'folder', node => node.dataset.bookmarkId],
+    ['.space[data-space-id]', 'space', node => node.dataset.spaceId]
+];
+
+export function disposeEditorsIn(registry, element) {
+    if (!element) return;
+    const nodes = [element, ...(element.querySelectorAll?.(EDITED.map(([selector]) => selector).join(', ')) ?? [])];
+    for (const node of nodes) {
+        for (const [selector, kind, id] of EDITED) {
+            if (node.matches?.(selector)) registry.dispose(kind, id(node));
+        }
+    }
+}

@@ -25,23 +25,19 @@ export function spaceMenuEntries(space, anchor, x, y, deps) {
     ];
 }
 
-// Right-click on the space's header opens the menu. While the name is being edited the browser's
-// own text menu (copy, paste) stays, so it is only taken over when the name was not focused
-// before the click.
-export function attachSpaceHeaderMenu(header, nameInput, openMenu) {
-    let nameWasFocused = false;
-    header.addEventListener(
-        'mousedown',
-        event => {
-            if (event.button === 2) nameWasFocused = document.activeElement === nameInput;
-        },
-        true
-    );
-    header.addEventListener('contextmenu', event => {
-        if (event.target === nameInput && nameWasFocused) return;
-        // The options dropdown has its own controls; leave their native menus alone.
-        if (event.target.closest?.('.space-options-dropdown')) return;
-        event.preventDefault();
-        openMenu(event.clientX, event.clientY);
-    });
+// Right-click on the space's header, or on empty space in its list, opens the menu, as in Arc.
+// Rows and folders register their own menus, and the innermost one answers. The router leaves the
+// browser's own text menu (copy, paste) on the name while it is being edited.
+export function attachSpaceMenus(menus, spaceElement, openMenu) {
+    const open = event => openMenu(event.clientX, event.clientY);
+    for (const selector of ['.space-header', '.space-content']) {
+        const element = spaceElement.querySelector(selector);
+        if (element) menus.register(element, open);
+    }
+    // Controls with their own job open nothing: the options dropdown, Clear (with its divider) and
+    // New Tab.
+    for (const selector of ['.space-options-dropdown', '.temp-header', '.new-tab-btn']) {
+        const element = spaceElement.querySelector(selector);
+        if (element) menus.register(element, null);
+    }
 }

@@ -31,6 +31,7 @@ To try a build, open `chrome://extensions/`, turn on **Developer mode**, click *
 ## Lint and format
 
 - `npm run lint`: ESLint. It also enforces the folder boundaries in AGENTS.md: a context imports only its own folder and `src/shared/`. CI fails on errors. The files that had warnings when linting was added keep them as warnings, listed in `eslint.config.js`, to tidy when you next touch them; anywhere else they are errors.
+- Lint also checks the tests: a test must call `expect`, `assert` or a `waitFor...` that throws (directly or through a function in the same file), and must fail rather than log a warning when what it tests does not happen (`scripts/lint-require-assertion.js`).
 - `npm run format`: Prettier for JavaScript and CSS (`npm run format:check` is what CI runs). Page markup, JSON, Markdown and YAML are formatted by hand.
 - One commit reformatted the whole codebase. To keep `git blame` useful, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
@@ -39,7 +40,9 @@ To try a build, open `chrome://extensions/`, turn on **Developer mode**, click *
 - `npm run test:unit`: unit tests with Node's built-in runner, no browser. They take a few seconds; run them before every commit.
 - `npm run test:e2e` (or `npm test`): builds, then drives real Chrome with Puppeteer and Jest. Slow; it runs locally before a pull request is opened or updated, with the result in the pull request description: `npm run test:e2e:local` runs it the way CI used to and prints the line to paste. `HEADED=true npm run test:e2e` shows the browser. See [tests/README.md](tests/README.md).
 - `tests/e2e/upgrade.test.js` installs earlier releases and updates each to your build. `npm run test:e2e:local` builds the latest release and 1.1.0; with plain `npm run test:e2e`, set `SIDECOVE_PREVIOUS_BUILD` to one or more releases' `dist/` folders (separated by `:`, or `;` on Windows), or it relabels your own build as an old version.
-- `tests/manual/` holds the checklists for a hands-on pass in Chrome before a release.
+- `npm run test:visual` compares screenshots of the setup guide, the settings page, the side panel and its menus with the baseline images in `tests/e2e/visual/<platform>/`; the full e2e suite runs it too. On a failure the new image and a diff with the changes in red are in `tests/e2e/screenshots/visual/`. If the change is intended, run `npm run test:visual:update`, look at every changed image and commit the right ones with your change. Fonts differ between systems, so each system keeps its own baselines, and GitHub's runners skip these checks.
+- `tests/e2e/setup-guide.test.js` checks that the setup guide names the side panel setting as Chrome for Testing's Appearance settings page does. When Chrome renames it, update the guide and `tests/e2e/helpers/chrome-settings.js`.
+- `tests/manual/` holds the checklists for a hands-on pass in Chrome before a release; `RELEASE_CHECKLIST.md` is the one every release runs.
 
 ## Pull requests
 
@@ -58,8 +61,8 @@ A release is a pull request; the tag comes after it merges, and GitHub Actions b
 
 1. On an up-to-date `main`, run `npm run release minor` (or `patch`, `major`, or a version such as `2.0.0`). It creates the branch `release/vX.Y.Z`, sets the version in `package.json`, `package-lock.json` and `manifest.json`, renames the CHANGELOG's `Unreleased` section to `X.Y.Z` and starts a new, empty `Unreleased` above it. If that heading names a planned version, as in `## Unreleased (1.3.0)`, it stops unless the new version is the same. Nothing is pushed.
 2. Push the branch and open a pull request into `main`. Read the CHANGELOG section as release notes: users will see it.
-3. Run the checklists in `tests/manual/` on the zip from the pull request's **Release dry run** check (its `release` artifact).
-   Also decide whether the release changes how Sidecove looks: colours, layout, icons, spacing, or new or moved controls. Write the answer in the pull request description.
+3. Run the checklists in `tests/manual/` on the zip from the pull request's **Release dry run** check (its `release` artifact). `tests/manual/RELEASE_CHECKLIST.md` runs on every release, whatever it changes, on a real Mac (about 15 minutes); paste its result block into the pull request.
+   Also run `tests/manual/RELEASE_LOOK_QA.md`: it checks the setup guide against current stable Chrome, whether the suite's Chrome for Testing is out of date, and whether the release changes how Sidecove looks: colours, layout, icons, spacing, or new or moved controls. `npm run release` lists the visual baselines that changed since the last release, as a start. Write the answer in the pull request description.
    - If it does, take new screenshots from that build and replace the Chrome Web Store screenshots and the images in `docs/` that the README shows, before the release is submitted to the store. Do not submit with the old ones.
    - If it does not, say "no visual change, screenshots unchanged" in the pull request description.
 4. When CI passes and the pull request merges, run `npm run release:tag` on the updated `main`. It checks that the versions agree, then tags `vX.Y.Z` and pushes the tag.

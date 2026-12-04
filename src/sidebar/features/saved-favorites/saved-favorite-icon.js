@@ -1,12 +1,12 @@
 import { Utils } from '../../../shared/utils.js';
-import { MOUSE_BUTTON } from '../../../shared/constants.js';
+import { menus } from '../popups/panel-popups.js';
 
 export const notOpenLabel = title => `${title} (not open)`;
 
 // A saved favorite with no tab in this window. It is dimmed and says "not open" in its name, so
 // it does not rely on colour; nothing loads until it is picked. It cannot be dragged, as there is
-// no tab to move.
-export function createSavedFavoriteIcon(favorite, { open, showMenu }) {
+// no tab to move. `picks(event)` says whether a press picks it rather than opening its menu.
+export function createSavedFavoriteIcon(favorite, { picks, open, showMenu }) {
     const element = document.createElement('div');
     element.className = 'pinned-favicon saved-favorite';
     element.dataset.favoriteId = favorite.id;
@@ -19,13 +19,9 @@ export function createSavedFavoriteIcon(favorite, { open, showMenu }) {
     refreshSavedFavoriteIcon(element, favorite);
 
     element.addEventListener('mousedown', event => {
-        if (event.button === MOUSE_BUTTON.LEFT) open(favorite);
+        if (picks(event)) open(favorite);
     });
-    element.addEventListener('contextmenu', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        showMenu(event, favorite);
-    });
+    menus.register(element, event => showMenu(event, favorite));
     return element;
 }
 

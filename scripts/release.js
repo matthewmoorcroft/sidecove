@@ -9,7 +9,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, setJsonVersion, promoteUnreleased, releaseNotes, versionProblems } from './release-lib.js';
+import {
+    nextVersion,
+    setJsonVersion,
+    promoteUnreleased,
+    releaseNotes,
+    versionProblems,
+    lookSummary
+} from './release-lib.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = name => path.join(root, name);
@@ -29,6 +36,13 @@ function versions() {
     };
 }
 
+// The newest vX.Y.Z tag in HEAD's history, other than `except`.
+function previousRelease(except) {
+    return git('tag', '--list', 'v*', '--sort=-v:refname', '--merged', 'HEAD')
+        .split('\n')
+        .find(name => /^v\d+\.\d+\.\d+$/.test(name) && name !== except);
+}
+
 function requireCleanMain() {
     if (git('status', '--porcelain')) fail('The working tree has uncommitted changes.');
     if (git('rev-parse', '--abbrev-ref', 'HEAD') !== 'main') fail('Run this on main.');
@@ -42,6 +56,11 @@ function prepare(type) {
     requireCleanMain();
     const { packageVersion } = versions();
     const version = nextVersion(packageVersion, type);
+    const previous = previousRelease(`v${version}`);
+    const look = lookSummary(
+        previous,
+        previous ? git('diff', '--name-status', previous, 'HEAD', '--', 'tests/e2e/visual') : ''
+    );
     const branch = `release/v${version}`;
     // ls-remote matches the end of ref names, so compare the whole ref.
     const remoteRefs = git('ls-remote', 'origin', `refs/heads/${branch}`).split('\n');
@@ -85,6 +104,7 @@ function prepare(type) {
     console.log(`  1. git push --set-upstream origin ${branch}`);
     console.log(`  2. Open a pull request into main: https://github.com/${repository}/compare/main...${branch}`);
     console.log("  3. Run the checklists in tests/manual/ on the zip from the PR's Release dry run.");
+    console.log(`     ${look}`);
     console.log('  4. When CI passes and it merges, run "npm run release:tag" on an up-to-date main.');
 }
 
@@ -120,9 +140,7 @@ function check(tagName) {
 function notes(version) {
     if (!version) fail('Usage: node scripts/release.js notes <x.y.z>');
     // Only vX.Y.Z tags are releases, as in release.yml's trigger.
-    const previous = git('tag', '--list', 'v*', '--sort=-v:refname', '--merged', 'HEAD')
-        .split('\n')
-        .find(name => /^v\d+\.\d+\.\d+$/.test(name) && name !== `v${version}`);
+    const previous = previousRelease(`v${version}`);
     const lines = [
         releaseNotes(read('CHANGELOG.md'), version),
         '',

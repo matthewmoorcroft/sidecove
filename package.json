@@ -1,6 +1,6 @@
 {
   "name": "sidecove",
-  "version": "1.4.1",
+  "version": "1.4.4",
   "description": "Spaces, pinned tabs and favourites in Chrome's side panel, for people moving from Arc. Optional auto-archive. Free, no tracking.",
   "type": "module",
   "scripts": {
@@ -25,6 +25,8 @@
     "test:tabs": "npm run build && NODE_OPTIONS='--experimental-vm-modules' jest tests/e2e/tabs.test.js",
     "test:bookmarks": "npm run build && NODE_OPTIONS='--experimental-vm-modules' jest tests/e2e/bookmarks.test.js",
     "test:drag": "npm run build && NODE_OPTIONS='--experimental-vm-modules' jest tests/e2e/drag-drop.test.js",
+    "test:visual": "npm run build && NODE_OPTIONS='--experimental-vm-modules' jest --config jest.config.js tests/e2e/visual.test.js",
+    "test:visual:update": "SIDECOVE_UPDATE_VISUALS=1 npm run test:visual",
     "test:unit": "node --test \"tests/unit/**/*.test.js\""
   },
   "engines": {

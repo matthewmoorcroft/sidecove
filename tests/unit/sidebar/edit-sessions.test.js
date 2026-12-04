@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EditSessionRegistry } from '../../../src/sidebar/edit-sessions.js';
+import { EditSessionRegistry, disposeEditorsIn } from '../../../src/sidebar/edit-sessions.js';
 
 test('an editor remains active through async commit and wakes refresh once on release', async () => {
     let release;
@@ -60,4 +60,27 @@ test('a new editor can be readdressed to its durable bookmark ID before disposal
     assert.equal(registry.isActive(), true);
     registry.dispose('folder', 'bookmark-7');
     assert.equal(registry.isActive(), false);
+});
+
+test('removing an element ends the editors inside it, a favorite with no open tab included', () => {
+    const registry = new EditSessionRegistry();
+    const sessions = [
+        registry.begin('space', 's1'),
+        registry.begin('folder', 'f1'),
+        registry.begin('tab', '7'),
+        registry.begin('favorite', 'b1')
+    ];
+    const kept = registry.begin('favorite', 'elsewhere');
+    // Each fake node answers matches() for the selectors a real one of its kind would match.
+    const node = (dataset, ...selectors) => ({ dataset, matches: selector => selectors.includes(selector) });
+    const inside = [
+        node({ bookmarkId: 'f1' }, '.folder[data-bookmark-id]'),
+        node({ tabId: '7' }, '.tab[data-tab-id]'),
+        node({ bookmarkId: 'b1' }, '.tab.bookmark-only[data-bookmark-id]')
+    ];
+    const space = { ...node({ spaceId: 's1' }, '.space[data-space-id]'), querySelectorAll: () => inside };
+    disposeEditorsIn(registry, space);
+    assert.ok(sessions.every(session => session.disposed));
+    assert.equal(kept.disposed, false);
+    assert.equal(registry.isActive(), true);
 });
