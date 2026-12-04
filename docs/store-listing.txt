@@ -41,7 +41,7 @@ FAVOURITES AND PINNED TABS
 - Favourites are the row of site icons at the top. They are Chrome's own pinned tabs and follow you into every space, or, if you turn on "Separate favorites for each space" in Settings, each space shows only its own.
 - With several windows open, every window can show the same tabs and favourites, one entry per page. A favourite with no tab in the window you are in is dimmed and opens there when you pick it. Turn off "Show tabs and favorites from all windows" in Settings to keep each window to its own.
 - Right-click a favourite to copy its link, mute, duplicate or close its tab, or remove it from the row.
-- Pinned tabs belong to a single space. Each space keeps its own pinned tabs and nested folders (up to four levels deep), and a folder can have its own icon.
+- Pinned tabs belong to a single space. Each space keeps its own pinned tabs and nested folders (up to four levels deep), and a folder can have its own icon. Rename a folder from its right-click menu or by double-clicking its name.
 - An open pinned tab shows a minus button that closes the tab and keeps the pin; a closed one opens in its own new tab.
 - Right-click a closed pinned tab to open it, rename it or add it to your favourites.
 - Hold one tab over a pinned tab for a moment and drop it to make a folder of the two.

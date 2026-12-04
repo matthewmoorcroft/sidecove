@@ -18,6 +18,7 @@ import { deleteFolder, showFolderMenu } from './features/context-menu/folder-men
 import { liveFolder, liveRow } from './features/context-menu/live-target.js';
 import { menus, popups, watchPopups } from './features/popups/panel-popups.js';
 import { followFolderMove } from './features/folder-move/follow-folder.js';
+import { toggleOnHeaderClick } from './features/folder-toggle/header-click.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
     getSpaceBookmarkById,
@@ -2526,7 +2527,7 @@ async function createNewFolder(spaceElement, parentFolderElement = null) {
     folderTitle.style.display = 'none';
 
     setupFolderDragHandlers(folderElement);
-    folderHeader.addEventListener('click', () => {
+    toggleOnHeaderClick(folderHeader, folderNameInput, () => {
         // Clear the tracked shown tabs when user manually toggles the folder (Arc behavior).
         collapsedFolderShownTabs.delete(folderElement);
         setFolderCollapsed(folderElement, !folderElement.classList.contains('collapsed'));
@@ -2695,7 +2696,7 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
                         setupFolderContextMenu(folderElement, space);
                         setupFolderDragHandlers(folderElement);
 
-                        folderHeader.addEventListener('click', () => {
+                        toggleOnHeaderClick(folderHeader, folderNameInput, () => {
                             // Clear the tracked shown tabs when user manually toggles the folder (Arc behavior).
                             collapsedFolderShownTabs.delete(folderElement);
                             setFolderCollapsed(folderElement, !folderElement.classList.contains('collapsed'));
