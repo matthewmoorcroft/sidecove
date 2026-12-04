@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Split view pairs now show clearly in the sidebar, including splits started from Chrome.** When you split two tabs from Chrome's own tab strip (or open a new tab straight into a split view), Sidecove now moves the two tabs next to each other in the space list so they render as one joined split block instead of looking like two separate tabs. When either tab of a split pair is active, both halves lift together as an active split block (with the focused half brightest), matching how both pages are on screen side by side, and the pair keeps a clear frame and inner divider in both light and dark mode. Split pairs also render their joined block on Chrome 140–154 where Chrome exposes `splitViewId` without programmatic split controls. No new permissions.
+- **Split view pairs now show clearly in the sidebar, including splits started from Chrome.** When you split two tabs from Chrome's own tab strip (or open a new tab straight into a split view), Sidecove now moves the two tabs next to each other in the space list so they render as one joined split block instead of looking like two separate tabs. When either tab of a split pair is active, both halves lift together as an active split block (with the focused half brightest), matching how both pages are on screen side by side, and the pair keeps a clear frame and inner divider in both light and dark mode. On Chrome 140 to 154, where Sidecove cannot start or separate a split, a split made in Chrome now shows as one block too, without the Separate button. If Chrome splits two tabs from different spaces, the pair joins the space you are looking at. No new permissions.
 
 ## 1.4.4
 

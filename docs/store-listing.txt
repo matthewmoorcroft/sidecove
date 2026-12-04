@@ -50,7 +50,7 @@ FAVOURITES AND PINNED TABS
 - Spaces, folders and pinned tabs are stored as ordinary Chrome bookmarks in a folder called "Sidecove". If you are signed in to Chrome with sync on, Chrome syncs them with your Google account, and you can see them in the bookmark manager.
 
 BROWSING
-- Split view: right-click a tab and choose "Split View with..." to show two tabs side by side using Chrome's own split view, select two tabs and choose "Open in Split View", or drag a tab onto another and hold it over the middle until "Split View" shows. The pair shows as one block in the list, and you can separate it from the menu or its button. It needs Chrome 155 or later; on older Chrome the entries are not shown.
+- Split view: right-click a tab and choose "Split View with..." to show two tabs side by side using Chrome's own split view, select two tabs and choose "Open in Split View", or drag a tab onto another and hold it over the middle until "Split View" shows. The pair shows as one block in the list, also when you split two tabs from Chrome's own tab strip, and while either half is in use both halves stay lit; you can separate it from the menu or its button. Starting and separating a split from Sidecove needs Chrome 155 or later; from Chrome 140, a split made in Chrome still shows as one block.
 - Back, forward and reload buttons sit at the top of the sidebar and act on the tab you are looking at. Shift-click reload skips the cache. The usual keys (Cmd+[, Cmd+] and Cmd+R on a Mac, Alt+Left, Alt+Right and Ctrl+R elsewhere) work while the sidebar has focus. You can hide the buttons in Settings.
 - Drag a link from a page onto the sidebar to open it in a new tab in your current space. Drag selected text onto it to search Google for it in a new tab. Drop either between two tabs of the list to open it right there.
 
@@ -73,7 +73,7 @@ KEYBOARD SHORTCUTS
 
 HOW IT DIFFERS FROM ARC
 - Sidecove is an extension, not a browser. You keep Chrome, your profile, your other extensions and your Google account.
-- It lives in Chrome's side panel (Chrome 116 or later; split view needs Chrome 155 or later). Chrome's own tab strip stays where it is.
+- It lives in Chrome's side panel (Chrome 116 or later; starting a split view from Sidecove needs Chrome 155 or later). Chrome's own tab strip stays where it is.
 - It does not copy everything Arc does. It can import your spaces, pinned tabs and folders from Arc's sidebar file, which you choose yourself; the file is read in your browser and sent nowhere. If you already use Chrome tab groups, it can offer to turn them into spaces.
 
 PRIVATE AND OPEN
