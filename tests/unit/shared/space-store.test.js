@@ -1127,3 +1127,36 @@ test('a new tab Chrome creates directly into a split view lands beside its partn
 
     assert.deepEqual(local.spaces[0].temporaryTabs, [1, 5, 3, 4]);
 });
+
+test('a worker restart leaves a split pair the user moved apart where it is', async () => {
+    // Chrome still pairs 1 and 4, but the user dragged 4 away in the list, where Sidecove cannot
+    // separate them (Chrome 140-154). The worker restarting must not move it back.
+    tabs[0].splitViewId = 42;
+    tabs.push(
+        { id: 3, windowId: 1, index: 1, url: 'https://three.test/', groupId: -1 },
+        { id: 4, windowId: 1, index: 2, url: 'https://four.test/', groupId: -1, splitViewId: 42 }
+    );
+    local.spaces[0].temporaryTabs = [1, 3, 4];
+    const store = new SpaceStore();
+    await store.dispatch({ action: 'get' });
+
+    assert.deepEqual(store.spaces[0].temporaryTabs, [1, 3, 4]);
+});
+
+test('a split pair Chrome restores after a restart is brought together', async () => {
+    session.spaceSession = false;
+    local.spaceTabSnapshot = [
+        { spaceId: 'a', section: 'temporaryTabs', order: 0, url: 'https://one.test/' },
+        { spaceId: 'a', section: 'temporaryTabs', order: 1, url: 'https://three.test/' },
+        { spaceId: 'a', section: 'temporaryTabs', order: 2, url: 'https://four.test/' }
+    ];
+    tabs = [
+        { id: 7, windowId: 1, index: 0, url: 'https://one.test/', groupId: -1, splitViewId: 42 },
+        { id: 8, windowId: 1, index: 2, url: 'https://three.test/', groupId: -1 },
+        { id: 9, windowId: 1, index: 1, url: 'https://four.test/', groupId: -1, splitViewId: 42 }
+    ];
+    const store = new SpaceStore();
+    await store.dispatch({ action: 'get' });
+
+    assert.deepEqual(store.spaces[0].temporaryTabs, [7, 9, 8]);
+});
