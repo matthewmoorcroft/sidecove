@@ -463,14 +463,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         closeFocus.trackTab(tab);
         handleTabUpdate(tabId, changeInfo, tab);
-        if (changeInfo.splitViewId !== undefined) {
-            // Re-read spaces from the worker too, in case Chrome split two tabs that were not
-            // adjacent in Sidecove's list and the worker moved them together.
-            spaceRequest('get')
-                .then(next => adoptStoredSpaces(next))
-                .catch(error => Logger.warn('Could not sync split pair order:', error))
-                .finally(() => scheduleListRedraw(50));
-        }
+        if (changeInfo.splitViewId !== undefined) scheduleListRedraw(50);
         if (tab.pinned || changeInfo.pinned !== undefined) updatePinnedFavicons(); // Update favicons when a tab is pinned/unpinned
     });
     chrome.tabs.onRemoved.addListener(handleTabRemove);
