@@ -23,24 +23,10 @@ function showSetupStep(index, focus = true) {
     $('practice-note').hidden = !last;
     $('setup-progress').textContent = `Step ${setupStep + 1} of ${setupPanels.length}`;
     if (focus) $(setupPanels[setupStep]).querySelector('h2').focus({ preventScroll: true });
-    updateMotion();
 }
 let state,
     windowId,
-    handedOff = false,
-    paused = false;
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
-function updateMotion() {
-    const stopped = paused || motion.matches || document.hidden || handedOff || setupStep !== 1;
-    $('setup-gif').hidden = stopped;
-    // Remove the animated source while stopped, so the GIF does not keep decoding.
-    if (stopped) $('setup-gif').removeAttribute('src');
-    else if (!$('setup-gif').hasAttribute('src')) $('setup-gif').src = '/assets/chrometutorial.gif';
-    $('motion-still').hidden = !stopped;
-    $('pause').textContent = motion.matches ? 'Motion reduced' : paused ? 'Play animation' : 'Pause animation';
-    $('pause').disabled = motion.matches;
-    $('pause').setAttribute('aria-pressed', String(paused || motion.matches));
-}
+    handedOff = false;
 function render(next) {
     state = next;
     if (state?.status === 'active' && state.windowId === windowId) handedOff = true;
@@ -57,7 +43,6 @@ function render(next) {
                 ? 'Your sidebar is ready. Replay the tutorial anytime from Sidecove Settings.'
                 : 'Follow the highlights in Sidecove. Everything you need, including practice tabs, is waiting there.';
     }
-    updateMotion();
 }
 function showError(error) {
     $('error').hidden = false;
@@ -101,12 +86,6 @@ $('skip').addEventListener('click', async () => {
         showError(error);
     }
 });
-$('pause').addEventListener('click', () => {
-    paused = !paused;
-    updateMotion();
-});
-document.addEventListener('visibilitychange', updateMotion);
-motion.addEventListener('change', updateMotion);
 $('appearance').addEventListener('click', () =>
     chrome.tabs.create({ url: 'chrome://settings/appearance' }).catch(showError)
 );

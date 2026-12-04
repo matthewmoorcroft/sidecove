@@ -1,8 +1,8 @@
 /**
  * E2E tests for the right-click menu of a row in a space. An ordinary tab, a pinned tab and a
- * favorite with no open tab share one layout: Copy Link; Rename and Mute; arranging (favorite, pin,
- * duplicate, move); then Close Tab and the type's own removal. A pinned tab's Close Tab closes
- * the tab and keeps the pin.
+ * favorite with no open tab share one layout: Open (a favorite with no open tab) and Copy Link;
+ * Rename and Mute; arranging (favorite, pin, duplicate, move); then Close Tab and the type's own
+ * removal. A pinned tab's Close Tab closes the tab and keeps the pin.
  */
 import { createServer } from 'node:http';
 import { launchBrowserWithExtension, createSpace, openSidebar } from './helpers/extension-helper.js';
@@ -147,7 +147,17 @@ describe('Tab menus', () => {
     });
 
     test('a favorite with no open tab: only what works without a tab', async () => {
-        expect(await menuOf(rows.saved())).toEqual(['Copy Link', '-', 'Move to Space', '-', 'Remove Bookmark']);
+        expect(await menuOf(rows.saved())).toEqual([
+            'Open',
+            'Copy Link',
+            '-',
+            'Rename Tab',
+            '-',
+            'Add to Favorites',
+            'Move to Space',
+            '-',
+            'Remove Bookmark'
+        ]);
     });
 
     test('Close Tab on a pinned tab closes the tab and keeps the pin', async () => {

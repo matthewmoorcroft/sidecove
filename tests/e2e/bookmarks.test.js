@@ -9,7 +9,7 @@ import {
     createSpace,
     waitForCondition
 } from './helpers/extension-helper.js';
-import { delay, takeScreenshotOnFailure, logTestStep, getElementCount } from './helpers/test-utils.js';
+import { delay, takeScreenshotOnFailure, logTestStep } from './helpers/test-utils.js';
 
 async function getVisiblePinnedCount(sidebarPage) {
     return sidebarPage.evaluate(() => {
@@ -175,30 +175,27 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { success: false, reason: 'Pin Tab option not found in context menu' };
                 });
 
-                if (pinResult.success) {
-                    await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
-                    // Verify the tab moved to pinned section by reopening sidebar
-                    await sidebarPage.close();
-                    sidebarPage = await openSidebar(browser, extensionId);
-                    await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
+                expect(pinResult).toEqual({ success: true, action: 'pinned' });
+                await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
+                // Verify the tab moved to pinned section by reopening sidebar
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialPinned + 1);
 
-                    const pinnedInfo = await sidebarPage.evaluate(() => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                const pinnedTabs = pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                                return { pinnedTabs };
-                            }
+                const pinnedInfo = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            const pinnedTabs = pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
+                            return { pinnedTabs };
                         }
-                        return { pinnedTabs: 0 };
-                    });
+                    }
+                    return { pinnedTabs: 0 };
+                });
 
-                    expect(pinnedInfo.pinnedTabs).toBeGreaterThan(0);
-                    logTestStep(`✓ Tab pinned successfully (${pinnedInfo.pinnedTabs} pinned tabs)`);
-                } else {
-                    logTestStep(`⚠ ${pinResult.reason}`);
-                }
+                expect(pinnedInfo.pinnedTabs).toBeGreaterThan(0);
+                logTestStep(`✓ Tab pinned successfully (${pinnedInfo.pinnedTabs} pinned tabs)`);
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'pin-tab-failure');
                 throw error;
@@ -218,14 +215,16 @@ describe('Bookmarks and Pinned Tabs', () => {
                 await sidebarPage.close();
                 sidebarPage = await openSidebar(browser, extensionId);
 
+                const initialPinned = await getVisiblePinnedCount(sidebarPage);
+
                 // First pin a tab, then unpin it, all via evaluate
                 const result = await sidebarPage.evaluate(async () => {
-                    // Find a tab in visible space
+                    // Find an unpinned tab in the visible space: an earlier test may have pinned one.
                     const spaces = document.querySelectorAll('.space');
                     let targetTab = null;
                     for (const space of spaces) {
                         if (space.style.display !== 'none') {
-                            targetTab = space.querySelector('.tab[data-tab-id]');
+                            targetTab = space.querySelector('[data-tab-type="temporary"] .tab[data-tab-id]');
                             break;
                         }
                     }
@@ -262,7 +261,9 @@ describe('Bookmarks and Pinned Tabs', () => {
                         if (space.style.display !== 'none') {
                             const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
                             if (pinnedSection) {
-                                pinnedTab = pinnedSection.querySelector('.tab');
+                                // The row just pinned: a favorite left by an earlier test has no
+                                // open tab, and its menu offers Remove Bookmark instead.
+                                pinnedTab = pinnedSection.querySelector('.tab[data-tab-id]:not(.bookmark-only)');
                             }
                             break;
                         }
@@ -292,46 +293,11 @@ describe('Bookmarks and Pinned Tabs', () => {
 
                 await delay(2000);
 
-                if (result.success) {
-                    logTestStep('✓ Tab unpinned successfully');
-                } else {
-                    logTestStep(`⚠ ${result.reason}`);
-                }
+                expect(result).toEqual({ success: true, action: 'unpinned' });
+                await waitForVisiblePinnedCount(sidebarPage, initialPinned);
+                logTestStep('✓ Tab unpinned successfully');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'unpin-tab-failure');
-                throw error;
-            }
-        });
-
-        test('should use keyboard shortcut to pin/unpin tab', async () => {
-            try {
-                logTestStep('Testing pin/unpin keyboard shortcut (Alt+D)...');
-
-                // Open a test page
-                const testPage = await browser.newPage();
-                await testPage.goto('https://www.example.com', { waitUntil: 'domcontentloaded' });
-                await delay(1000);
-
-                // Focus the test page and press Alt+D
-                await testPage.bringToFront();
-                await testPage.keyboard.down('Alt');
-                await testPage.keyboard.press('KeyD');
-                await testPage.keyboard.up('Alt');
-                await delay(1000);
-
-                // Close and reopen sidebar to check if tab is pinned
-                await sidebarPage.close();
-                sidebarPage = await openSidebar(browser, extensionId);
-
-                const pinnedCount = await getElementCount(sidebarPage, '.pinned-tab, [data-pinned="true"]');
-
-                if (pinnedCount > 0) {
-                    logTestStep('✓ Tab pinned via keyboard shortcut');
-                } else {
-                    logTestStep('⚠ Keyboard shortcut might not be working (check permissions)');
-                }
-            } catch (error) {
-                await takeScreenshotOnFailure(sidebarPage, 'pin-shortcut-failure');
                 throw error;
             }
         });
@@ -415,21 +381,12 @@ describe('Bookmarks and Pinned Tabs', () => {
                     for (const space of spaces) {
                         if (space.style.display !== 'none') {
                             return {
-                                hasPinnedSection: !!space.querySelector('[data-tab-type="pinned"], .pinned-tabs'),
-                                hasAddButton: !!space.querySelector(
-                                    '[data-action="add-bookmark"], .add-bookmark-btn, #addSpaceBookmark'
-                                )
+                                hasPinnedSection: !!space.querySelector('[data-tab-type="pinned"], .pinned-tabs')
                             };
                         }
                     }
-                    return { hasPinnedSection: false, hasAddButton: false };
+                    return { hasPinnedSection: false };
                 });
-
-                if (spaceInfo.hasAddButton) {
-                    logTestStep('✓ Add bookmark button found in space');
-                } else {
-                    logTestStep('⚠ Add bookmark button not found (bookmarks added via drag or context menu)');
-                }
 
                 // Verify pinned section exists for bookmarks
                 expect(spaceInfo.hasPinnedSection).toBe(true);
@@ -444,27 +401,60 @@ describe('Bookmarks and Pinned Tabs', () => {
             try {
                 logTestStep('Testing space bookmark removal...');
 
-                // Check if bookmarks exist with context menu for removal
-                const bookmarkInfo = await sidebarPage.evaluate(() => {
-                    const spaces = document.querySelectorAll('.space');
-                    for (const space of spaces) {
-                        if (space.style.display !== 'none') {
-                            const bookmarkOnlyTabs = space.querySelectorAll('.tab.bookmark-only');
-                            const allTabs = space.querySelectorAll('.tab');
-                            return {
-                                bookmarkOnlyCount: bookmarkOnlyTabs.length,
-                                totalTabs: allTabs.length
-                            };
+                // A favorite with no open tab in the visible space, removed from its own menu.
+                const bookmarkId = await sidebarPage.evaluate(async () => {
+                    const spaceId = document.querySelector('.space.active').dataset.spaceId;
+                    const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+                    const space = spaces.find(s => String(s.id) === spaceId);
+                    const bookmark = await chrome.bookmarks.create({
+                        parentId: space.bookmarkFolderId,
+                        title: 'Removal fixture',
+                        url: 'http://127.0.0.1:9/remove-bookmark'
+                    });
+                    return bookmark.id;
+                });
+                await sidebarPage.reload();
+                const row = `.space.active .tab.bookmark-only[data-bookmark-id="${bookmarkId}"]`;
+                await sidebarPage.waitForSelector(row);
+
+                const removeResult = await sidebarPage.evaluate(async row => {
+                    const tab = document.querySelector(row);
+                    const rect = tab.getBoundingClientRect();
+                    tab.dispatchEvent(
+                        new MouseEvent('contextmenu', {
+                            bubbles: true,
+                            cancelable: true,
+                            button: 2,
+                            clientX: rect.x + 5,
+                            clientY: rect.y + 5
+                        })
+                    );
+                    await new Promise(r => setTimeout(r, 500));
+                    for (const item of document.querySelectorAll('.context-menu-item')) {
+                        if (item.textContent.trim() === 'Remove Bookmark') {
+                            item.click();
+                            return { success: true };
                         }
                     }
-                    return { bookmarkOnlyCount: 0, totalTabs: 0 };
-                });
+                    return { success: false, reason: 'Remove Bookmark not found in context menu' };
+                }, row);
+                expect(removeResult).toEqual({ success: true });
 
-                if (bookmarkInfo.bookmarkOnlyCount > 0) {
-                    logTestStep(`Found ${bookmarkInfo.bookmarkOnlyCount} bookmark-only tabs`);
-                } else {
-                    logTestStep('⚠ No bookmarks found to test removal (bookmarks created via pinning)');
-                }
+                await waitForCondition(
+                    () =>
+                        sidebarPage.evaluate(
+                            id =>
+                                chrome.bookmarks.get(id).then(
+                                    () => false,
+                                    () => true
+                                ),
+                            bookmarkId
+                        ),
+                    10000,
+                    'the bookmark was not removed'
+                );
+                await sidebarPage.waitForFunction(row => !document.querySelector(row), { timeout: 10000 }, row);
+                logTestStep('✓ Favorite removed from the space');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'remove-space-bookmark-failure');
                 throw error;
@@ -639,98 +629,94 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { success: false, reason: 'Pin Tab option not found' };
                 });
 
-                if (pinResult.success) {
-                    await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned + 1);
-                    // Reopen sidebar and verify tab moved to pinned section
-                    await sidebarPage.close();
-                    sidebarPage = await openSidebar(browser, extensionId);
-                    await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned + 1);
+                expect(pinResult).toEqual({ success: true, action: 'pinned' });
+                await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned + 1);
+                // Reopen sidebar and verify tab moved to pinned section
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned + 1);
 
-                    const afterPinCounts = await sidebarPage.evaluate(() => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                const tempSection = space.querySelector('[data-tab-type="temporary"]');
-                                return {
-                                    pinned: pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0,
-                                    temporary: tempSection ? tempSection.querySelectorAll('.tab').length : 0
-                                };
-                            }
+                const afterPinCounts = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            const tempSection = space.querySelector('[data-tab-type="temporary"]');
+                            return {
+                                pinned: pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0,
+                                temporary: tempSection ? tempSection.querySelectorAll('.tab').length : 0
+                            };
                         }
-                        return { pinned: 0, temporary: 0 };
-                    });
-
-                    expect(afterPinCounts.pinned).toBeGreaterThan(initialCounts.pinned);
-                    logTestStep(`After pin - pinned: ${afterPinCounts.pinned}, temporary: ${afterPinCounts.temporary}`);
-
-                    // Now unpin the tab from the pinned section
-                    const unpinResult = await sidebarPage.evaluate(async () => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                if (!pinnedSection) return { success: false, reason: 'no pinned section' };
-                                const pinnedTab = pinnedSection.querySelector('.tab');
-                                if (!pinnedTab) return { success: false, reason: 'no pinned tab found' };
-
-                                const rect = pinnedTab.getBoundingClientRect();
-                                pinnedTab.dispatchEvent(
-                                    new MouseEvent('contextmenu', {
-                                        bubbles: true,
-                                        cancelable: true,
-                                        button: 2,
-                                        clientX: rect.x + 5,
-                                        clientY: rect.y + 5
-                                    })
-                                );
-                                await new Promise(r => setTimeout(r, 500));
-
-                                for (const item of document.querySelectorAll('.context-menu-item')) {
-                                    if (item.textContent.trim() === 'Unpin Tab') {
-                                        item.click();
-                                        return { success: true, action: 'unpinned' };
-                                    }
-                                }
-                                return { success: false, reason: 'Unpin Tab not found in context menu' };
-                            }
-                        }
-                        return { success: false, reason: 'no visible space' };
-                    });
-
-                    if (unpinResult.success) {
-                        await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned);
-                        // Reopen sidebar and verify tab moved back to temporary section
-                        await sidebarPage.close();
-                        sidebarPage = await openSidebar(browser, extensionId);
-                        await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned);
-
-                        const afterUnpinCounts = await sidebarPage.evaluate(() => {
-                            const spaces = document.querySelectorAll('.space');
-                            for (const space of spaces) {
-                                if (space.style.display !== 'none') {
-                                    const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                    const tempSection = space.querySelector('[data-tab-type="temporary"]');
-                                    return {
-                                        pinned: pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0,
-                                        temporary: tempSection ? tempSection.querySelectorAll('.tab').length : 0
-                                    };
-                                }
-                            }
-                            return { pinned: 0, temporary: 0 };
-                        });
-
-                        expect(afterUnpinCounts.pinned).toBe(initialCounts.pinned);
-                        logTestStep(
-                            `After unpin - pinned: ${afterUnpinCounts.pinned}, temporary: ${afterUnpinCounts.temporary}`
-                        );
-                        logTestStep('✓ Full pin/unpin round-trip completed successfully');
-                    } else {
-                        logTestStep(`⚠ ${unpinResult.reason}`);
                     }
-                } else {
-                    logTestStep(`⚠ ${pinResult.reason}`);
-                }
+                    return { pinned: 0, temporary: 0 };
+                });
+
+                expect(afterPinCounts.pinned).toBeGreaterThan(initialCounts.pinned);
+                logTestStep(`After pin - pinned: ${afterPinCounts.pinned}, temporary: ${afterPinCounts.temporary}`);
+
+                // Now unpin the tab from the pinned section
+                const unpinResult = await sidebarPage.evaluate(async () => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            if (!pinnedSection) return { success: false, reason: 'no pinned section' };
+                            // The row just pinned: a favorite left by an earlier test has no open
+                            // tab, and its menu offers Remove Bookmark instead.
+                            const pinnedTab = pinnedSection.querySelector('.tab[data-tab-id]:not(.bookmark-only)');
+                            if (!pinnedTab) return { success: false, reason: 'no pinned tab found' };
+
+                            const rect = pinnedTab.getBoundingClientRect();
+                            pinnedTab.dispatchEvent(
+                                new MouseEvent('contextmenu', {
+                                    bubbles: true,
+                                    cancelable: true,
+                                    button: 2,
+                                    clientX: rect.x + 5,
+                                    clientY: rect.y + 5
+                                })
+                            );
+                            await new Promise(r => setTimeout(r, 500));
+
+                            for (const item of document.querySelectorAll('.context-menu-item')) {
+                                if (item.textContent.trim() === 'Unpin Tab') {
+                                    item.click();
+                                    return { success: true, action: 'unpinned' };
+                                }
+                            }
+                            return { success: false, reason: 'Unpin Tab not found in context menu' };
+                        }
+                    }
+                    return { success: false, reason: 'no visible space' };
+                });
+
+                expect(unpinResult).toEqual({ success: true, action: 'unpinned' });
+                await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned);
+                // Reopen sidebar and verify tab moved back to temporary section
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialCounts.pinned);
+
+                const afterUnpinCounts = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            const tempSection = space.querySelector('[data-tab-type="temporary"]');
+                            return {
+                                pinned: pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0,
+                                temporary: tempSection ? tempSection.querySelectorAll('.tab').length : 0
+                            };
+                        }
+                    }
+                    return { pinned: 0, temporary: 0 };
+                });
+
+                expect(afterUnpinCounts.pinned).toBe(initialCounts.pinned);
+                logTestStep(
+                    `After unpin - pinned: ${afterUnpinCounts.pinned}, temporary: ${afterUnpinCounts.temporary}`
+                );
+                logTestStep('✓ Full pin/unpin round-trip completed successfully');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'pin-unpin-roundtrip-failure');
                 throw error;
@@ -806,88 +792,82 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { success: false, reason: 'no visible space' };
                 });
 
-                if (pinFirst.success) {
-                    await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 1);
-                    // Reopen sidebar and check count after first pin
-                    await sidebarPage.close();
-                    sidebarPage = await openSidebar(browser, extensionId);
-                    await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 1);
+                expect(pinFirst).toEqual({ success: true });
+                await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 1);
+                // Reopen sidebar and check count after first pin
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 1);
 
-                    const afterFirstPin = await sidebarPage.evaluate(() => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                            }
+                const afterFirstPin = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
                         }
-                        return 0;
-                    });
-
-                    expect(afterFirstPin).toBe(initialPinnedCount + 1);
-                    logTestStep(`After first pin: ${afterFirstPin} pinned tabs`);
-
-                    // Pin second tab
-                    const pinSecond = await sidebarPage.evaluate(async () => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const tempSection = space.querySelector('[data-tab-type="temporary"]');
-                                if (!tempSection) return { success: false, reason: 'no temporary section' };
-                                const tab = tempSection.querySelector('.tab[data-tab-id]');
-                                if (!tab) return { success: false, reason: 'no tab in temporary section' };
-
-                                const rect = tab.getBoundingClientRect();
-                                tab.dispatchEvent(
-                                    new MouseEvent('contextmenu', {
-                                        bubbles: true,
-                                        cancelable: true,
-                                        button: 2,
-                                        clientX: rect.x + 5,
-                                        clientY: rect.y + 5
-                                    })
-                                );
-                                await new Promise(r => setTimeout(r, 500));
-
-                                for (const item of document.querySelectorAll('.context-menu-item')) {
-                                    if (item.textContent.trim() === 'Pin Tab') {
-                                        item.click();
-                                        return { success: true };
-                                    }
-                                }
-                                return { success: false, reason: 'Pin Tab not found' };
-                            }
-                        }
-                        return { success: false, reason: 'no visible space' };
-                    });
-
-                    if (pinSecond.success) {
-                        await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 2);
-                        // Reopen sidebar and check count after second pin
-                        await sidebarPage.close();
-                        sidebarPage = await openSidebar(browser, extensionId);
-                        await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 2);
-
-                        const afterSecondPin = await sidebarPage.evaluate(() => {
-                            const spaces = document.querySelectorAll('.space');
-                            for (const space of spaces) {
-                                if (space.style.display !== 'none') {
-                                    const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
-                                    return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
-                                }
-                            }
-                            return 0;
-                        });
-
-                        expect(afterSecondPin).toBe(initialPinnedCount + 2);
-                        logTestStep(`After second pin: ${afterSecondPin} pinned tabs`);
-                        logTestStep('✓ Pinned tab count increments correctly');
-                    } else {
-                        logTestStep(`⚠ Second pin: ${pinSecond.reason}`);
                     }
-                } else {
-                    logTestStep(`⚠ First pin: ${pinFirst.reason}`);
-                }
+                    return 0;
+                });
+
+                expect(afterFirstPin).toBe(initialPinnedCount + 1);
+                logTestStep(`After first pin: ${afterFirstPin} pinned tabs`);
+
+                // Pin second tab
+                const pinSecond = await sidebarPage.evaluate(async () => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const tempSection = space.querySelector('[data-tab-type="temporary"]');
+                            if (!tempSection) return { success: false, reason: 'no temporary section' };
+                            const tab = tempSection.querySelector('.tab[data-tab-id]');
+                            if (!tab) return { success: false, reason: 'no tab in temporary section' };
+
+                            const rect = tab.getBoundingClientRect();
+                            tab.dispatchEvent(
+                                new MouseEvent('contextmenu', {
+                                    bubbles: true,
+                                    cancelable: true,
+                                    button: 2,
+                                    clientX: rect.x + 5,
+                                    clientY: rect.y + 5
+                                })
+                            );
+                            await new Promise(r => setTimeout(r, 500));
+
+                            for (const item of document.querySelectorAll('.context-menu-item')) {
+                                if (item.textContent.trim() === 'Pin Tab') {
+                                    item.click();
+                                    return { success: true };
+                                }
+                            }
+                            return { success: false, reason: 'Pin Tab not found' };
+                        }
+                    }
+                    return { success: false, reason: 'no visible space' };
+                });
+
+                expect(pinSecond).toEqual({ success: true });
+                await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 2);
+                // Reopen sidebar and check count after second pin
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
+                await waitForVisiblePinnedCount(sidebarPage, initialPinnedCount + 2);
+
+                const afterSecondPin = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const pinnedSection = space.querySelector('[data-tab-type="pinned"]');
+                            return pinnedSection ? pinnedSection.querySelectorAll('.tab').length : 0;
+                        }
+                    }
+                    return 0;
+                });
+
+                expect(afterSecondPin).toBe(initialPinnedCount + 2);
+                logTestStep(`After second pin: ${afterSecondPin} pinned tabs`);
+                logTestStep('✓ Pinned tab count increments correctly');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'pinned-count-increment-failure');
                 throw error;
@@ -921,12 +901,9 @@ describe('Bookmarks and Pinned Tabs', () => {
                     return { hasBoth: false };
                 });
 
-                if (sectionOrder.hasBoth) {
-                    expect(sectionOrder.pinnedBeforeTemporary).toBe(true);
-                    logTestStep('✓ Pinned section appears before temporary section in DOM');
-                } else {
-                    logTestStep('⚠ Both sections not present (may need tabs to be pinned first)');
-                }
+                expect(sectionOrder.hasBoth).toBe(true);
+                expect(sectionOrder.pinnedBeforeTemporary).toBe(true);
+                logTestStep('✓ Pinned section appears before temporary section in DOM');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'section-dom-order-failure');
                 throw error;
@@ -1309,17 +1286,13 @@ describe('Bookmarks and Pinned Tabs', () => {
                         return { success: false, reason: 'no visible space' };
                     });
 
-                    if (result.success) {
-                        pinned++;
-                        await waitForVisiblePinnedCount(sidebarPage, initialPinned + pinned);
-                        // Reopen sidebar to refresh state before the next pin.
-                        await sidebarPage.close();
-                        sidebarPage = await openSidebar(browser, extensionId);
-                        await waitForVisiblePinnedCount(sidebarPage, initialPinned + pinned);
-                    } else {
-                        logTestStep(`⚠ Pin attempt ${i + 1}: ${result.reason}`);
-                        break;
-                    }
+                    expect(result).toEqual({ success: true });
+                    pinned++;
+                    await waitForVisiblePinnedCount(sidebarPage, initialPinned + pinned);
+                    // Reopen sidebar to refresh state before the next pin.
+                    await sidebarPage.close();
+                    sidebarPage = await openSidebar(browser, extensionId);
+                    await waitForVisiblePinnedCount(sidebarPage, initialPinned + pinned);
                 }
 
                 // Reopen sidebar and verify final pinned count
@@ -1410,28 +1383,25 @@ describe('Bookmarks and Pinned Tabs', () => {
 
                 await delay(2000);
 
-                if (pinResult.success) {
-                    // Reopen sidebar and check temporary count decreased
-                    await sidebarPage.close();
-                    sidebarPage = await openSidebar(browser, extensionId);
+                expect(pinResult).toEqual({ success: true });
+                // Reopen sidebar and check temporary count decreased
+                await sidebarPage.close();
+                sidebarPage = await openSidebar(browser, extensionId);
 
-                    const afterPinTemp = await sidebarPage.evaluate(() => {
-                        const spaces = document.querySelectorAll('.space');
-                        for (const space of spaces) {
-                            if (space.style.display !== 'none') {
-                                const tempSection = space.querySelector('[data-tab-type="temporary"]');
-                                return tempSection ? tempSection.querySelectorAll('.tab').length : 0;
-                            }
+                const afterPinTemp = await sidebarPage.evaluate(() => {
+                    const spaces = document.querySelectorAll('.space');
+                    for (const space of spaces) {
+                        if (space.style.display !== 'none') {
+                            const tempSection = space.querySelector('[data-tab-type="temporary"]');
+                            return tempSection ? tempSection.querySelectorAll('.tab').length : 0;
                         }
-                        return 0;
-                    });
+                    }
+                    return 0;
+                });
 
-                    expect(afterPinTemp).toBe(initialTemp - 1);
-                    logTestStep(`After pin - temporary count: ${afterPinTemp} (decreased by 1)`);
-                    logTestStep('✓ Temporary tab count decreases correctly when tabs are pinned');
-                } else {
-                    logTestStep(`⚠ ${pinResult.reason}`);
-                }
+                expect(afterPinTemp).toBe(initialTemp - 1);
+                logTestStep(`After pin - temporary count: ${afterPinTemp} (decreased by 1)`);
+                logTestStep('✓ Temporary tab count decreases correctly when tabs are pinned');
             } catch (error) {
                 await takeScreenshotOnFailure(sidebarPage, 'temp-count-decrease-failure');
                 throw error;

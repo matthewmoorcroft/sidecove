@@ -5,7 +5,8 @@ import {
     setJsonVersion,
     promoteUnreleased,
     releaseNotes,
-    versionProblems
+    versionProblems,
+    lookSummary
 } from '../../../scripts/release-lib.js';
 
 const changelog = `# Changelog
@@ -86,4 +87,29 @@ test('a planned version in the Unreleased heading must be the version being rele
     assert.match(promoteUnreleased(changelog.replace('(1.3.0)', '(v1.3.0)'), '1.3.0'), /^## 1\.3\.0$/m);
     const unplanned = changelog.replace('(1.3.0)', '(next)');
     assert.match(promoteUnreleased(unplanned, '1.2.1'), /^## Unreleased\n\n## 1\.2\.1$/m);
+});
+
+test('lookSummary lists the visual baselines changed since the last release', () => {
+    const summary = lookSummary(
+        'v1.4.2',
+        [
+            'M\ttests/e2e/visual/darwin/side-panel.png',
+            'A\ttests/e2e/visual/darwin/tab-menu.png',
+            'M\ttests/e2e/visual/darwin/chrome-version.txt',
+            ''
+        ].join('\n')
+    );
+    assert.match(summary, /^2 visual baselines changed since v1\.4\.2:/);
+    assert.match(summary, /- darwin\/side-panel\.png\n/);
+    assert.match(summary, /- darwin\/tab-menu\.png \(new\)/);
+    assert.doesNotMatch(summary, /chrome-version/);
+    assert.match(summary, /store screenshots/);
+});
+
+test('lookSummary says when no baseline changed, or there is no release to compare with', () => {
+    assert.match(
+        lookSummary('v1.4.2', ''),
+        /No visual baseline changed since v1\.4\.2.*no visual change, screenshots unchanged/
+    );
+    assert.match(lookSummary(undefined, ''), /No earlier release tag/);
 });

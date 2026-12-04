@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spaceMenuEntries } from '../../../../../src/sidebar/features/space-menu/space-menu.js';
+import { spaceMenuEntries, attachSpaceMenus } from '../../../../../src/sidebar/features/space-menu/space-menu.js';
 
 function makeDeps(activeId) {
     const calls = [];
@@ -62,4 +62,28 @@ test('Delete Space presses the space’s own delete button', () => {
     const { deps, calls } = makeDeps('a');
     find(spaceMenuEntries({ id: 'a' }, 'chip', 0, 0, deps), 'Delete Space').action();
     assert.deepEqual(calls, ['element a', 'delete clicked']);
+});
+
+test('the space header and empty space in the list open the space menu; Clear and New Tab do not', () => {
+    const elements = Object.fromEntries(
+        ['.space-header', '.space-content', '.space-options-dropdown', '.temp-header', '.new-tab-btn'].map(selector => [
+            selector,
+            { selector }
+        ])
+    );
+    const space = { querySelector: selector => elements[selector] ?? null };
+    const registered = new Map();
+    const menus = { register: (element, opener) => registered.set(element.selector, opener) };
+    const opened = [];
+    attachSpaceMenus(menus, space, (x, y) => opened.push([x, y]));
+
+    registered.get('.space-header')({ clientX: 1, clientY: 2 });
+    registered.get('.space-content')({ clientX: 3, clientY: 4 });
+    assert.deepEqual(opened, [
+        [1, 2],
+        [3, 4]
+    ]);
+    for (const selector of ['.space-options-dropdown', '.temp-header', '.new-tab-btn']) {
+        assert.equal(registered.get(selector), null, selector);
+    }
 });

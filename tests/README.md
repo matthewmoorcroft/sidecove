@@ -27,10 +27,16 @@ npm run test:e2e:watch
 tests/
 ├── e2e/
 │   ├── helpers/
+│   │   ├── chrome-settings.js     # What Chrome's Appearance settings call the side panel setting
 │   │   ├── contrast.js            # WCAG contrast of the text a page shows
 │   │   ├── extension-helper.js    # Extension-specific utilities
-│   │   └── test-utils.js          # Common test utilities
+│   │   ├── png.js                 # Reads and writes the PNGs the visual checks compare
+│   │   ├── test-utils.js          # Common test utilities
+│   │   └── visual.js              # Screenshot comparison with committed baselines
 │   ├── screenshots/                # Test failure screenshots (not committed)
+│   ├── visual/<platform>/          # Baseline images for visual.test.js (committed)
+│   ├── setup-guide.test.js        # The setup guide names Chrome's side panel setting as Chrome does
+│   ├── visual.test.js             # Pages and menus look the same as their baselines
 │   ├── spaces.test.js             # Space management tests
 │   ├── tabs.test.js               # Tab management tests
 │   ├── bookmarks.test.js          # Bookmark/pinned tab tests
@@ -94,6 +100,11 @@ tests/
 ### Contrast (`contrast.js`)
 - `lowContrastText(page, roots)` - Visible text in the page, or in the elements matching `roots`, below WCAG AA (4.5:1, or 3:1 for large text; placeholders count as normal text). Disabled controls, emoji and screen-reader-only text are left out.
 - `collectText()`, `shortfalls()`, `contrastRatio()` - The parts it is built from; the maths is unit tested in `tests/unit/e2e/helpers/`.
+
+### Visual checks (`visual.js`)
+- `expectToLookTheSame(page, target, name)` - Screenshots a page or element and compares it with `tests/e2e/visual/<platform>/<name>.png`. `npm run test:visual:update` writes new baselines instead.
+- `settle(page)` - Stops animations and the caret and waits for fonts, so screenshots repeat.
+- `compareImages()` - The comparison itself, unit tested in `tests/unit/e2e/helpers/`.
 
 ### Test Utilities (`test-utils.js`)
 - `delay()` - Create async delay
