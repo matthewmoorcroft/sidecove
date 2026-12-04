@@ -1,5 +1,5 @@
 import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
-import { rightClick } from './helpers/menus.js';
+import { rightClick, sleep } from './helpers/menus.js';
 
 // Rename Folder in a folder's right-click menu opens the same inline editor a double-click on its
 // name does: Enter saves the new name to the bookmark folder, Escape keeps the old one.
@@ -99,5 +99,57 @@ describe('Rename Folder in the folder menu', () => {
         expect(await page.$eval(`${folderRow()} > .folder-header .folder-title`, el => el.textContent)).toBe(
             'Research'
         );
+    });
+
+    // Placing the cursor is a click inside the name box. It must not also open or close the folder,
+    // which would hide its tabs mid-rename.
+    const clickInNameBox = async folder => {
+        const nameBox = await page.$(`${folder} > .folder-header .folder-name`);
+        const box = await nameBox.boundingBox();
+        await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2);
+        await sleep(300);
+        return nameBox.evaluate(input => ({
+            focused: document.activeElement === input,
+            cursorPlaced: input.selectionStart === input.selectionEnd
+        }));
+    };
+    const isCollapsed = folder => page.$eval(folder, el => el.classList.contains('collapsed'));
+
+    test('a click in the name box places the cursor and leaves the folder open or closed', async () => {
+        await openFolderMenu();
+        await chooseRename();
+        const collapsed = await isCollapsed(folderRow());
+        try {
+            expect(await clickInNameBox(folderRow())).toEqual({ focused: true, cursorPlaced: true });
+            expect(await isCollapsed(folderRow())).toBe(collapsed);
+        } finally {
+            await page.keyboard.press('Escape');
+        }
+        expect(await bookmarkTitle()).toBe('Research');
+    });
+
+    test("a click in a new folder's name box leaves it open", async () => {
+        await openFolderMenu();
+        const entry = await page.evaluateHandle(() =>
+            [...document.querySelectorAll('.context-menu > .context-menu-item')].find(
+                item => item.textContent.trim() === 'New Folder'
+            )
+        );
+        await entry.asElement().click();
+        const child = `${folderRow()} > .folder-content > .folder`;
+        await page.waitForFunction(
+            selector => document.activeElement === document.querySelector(`${selector} > .folder-header .folder-name`),
+            { polling: 100, timeout: 5000 },
+            child
+        );
+        // A new folder starts open and is saved once its bookmark exists.
+        await page.waitForSelector(`${child}[data-bookmark-id]`);
+        try {
+            expect(await isCollapsed(child)).toBe(false);
+            expect(await clickInNameBox(child)).toEqual({ focused: true, cursorPlaced: true });
+            expect(await isCollapsed(child)).toBe(false);
+        } finally {
+            await page.keyboard.press('Escape');
+        }
     });
 });

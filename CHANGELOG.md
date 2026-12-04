@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Rename a folder from its right-click menu.** A folder's menu now starts with **Rename Folder**, worded like a tab's **Rename Tab**. It opens the same name box as double-clicking the folder's name, with the name selected: Enter saves it, Escape keeps the old one. Until now the only way was to double-click the name quickly enough. No new permissions.
+- **Clicking in a folder's name box while you rename it no longer opens or closes the folder.** The click only places the cursor, as in any text box, so the folder's tabs stay where they were. No new permissions.
 
 ## 1.4.4
 
