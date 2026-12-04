@@ -4,7 +4,8 @@
 
 const NO_SPLIT = -1;
 
-const splitIdOf = tab => {
+// The id of the split view the tab is in, or null.
+export const splitViewIdOf = tab => {
     const id = tab?.splitViewId;
     return Number.isInteger(id) && id !== NO_SPLIT ? id : null;
 };
@@ -28,7 +29,7 @@ export function alignSplitPairs(temporaryTabs, tabsById, { anchorTabId } = {}) {
     const groups = new Map();
     for (const id of temporaryTabs) {
         const tab = tabsById.get(id);
-        const splitId = splitIdOf(tab);
+        const splitId = splitViewIdOf(tab);
         if (splitId === null) continue;
         const key = `${tab.windowId ?? 0}:${splitId}`;
         const list = groups.get(key) || [];
@@ -78,7 +79,9 @@ export function alignSplitPairs(temporaryTabs, tabsById, { anchorTabId } = {}) {
 export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, preferredTabId } = {}) {
     if (!Number.isInteger(splitViewId) || splitViewId === NO_SPLIT) return false;
     const members = [...tabsById.values()]
-        .filter(t => !t.pinned && splitIdOf(t) === splitViewId && (windowId === undefined || t.windowId === windowId))
+        .filter(
+            t => !t.pinned && splitViewIdOf(t) === splitViewId && (windowId === undefined || t.windowId === windowId)
+        )
         .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
     if (members.length !== 2) return false;
 
@@ -106,6 +109,30 @@ export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, pr
     if (aligned !== targetSpace.temporaryTabs) {
         targetSpace.temporaryTabs = aligned;
         changed = true;
+    }
+    return changed;
+}
+
+/**
+ * Runs alignSplitInSpaces once for each split view among `liveTabs` (Chrome's tabs), or only for
+ * `splitViewId` when it is given. Split view ids are scoped to their window.
+ *
+ * @param {Array<object>} spaces
+ * @param {Array<{id: number, windowId?: number, index?: number, pinned?: boolean, splitViewId?: number}>} liveTabs
+ * @param {{ splitViewId?: number, preferredTabId?: number }} [options]
+ * @returns {boolean} true if any space changed
+ */
+export function alignSplitsInSpaces(spaces, liveTabs, { splitViewId, preferredTabId } = {}) {
+    const tabsById = new Map(liveTabs.map(t => [t.id, t]));
+    const seen = new Set();
+    let changed = false;
+    for (const tab of liveTabs) {
+        const id = splitViewIdOf(tab);
+        if (id === null || (splitViewId !== undefined && id !== splitViewId)) continue;
+        const key = `${tab.windowId}:${id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (alignSplitInSpaces(spaces, tabsById, id, { windowId: tab.windowId, preferredTabId })) changed = true;
     }
     return changed;
 }

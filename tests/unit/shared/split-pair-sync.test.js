@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignSplitInSpaces, alignSplitPairs } from '../../../src/shared/split-pair-sync.js';
+import { alignSplitInSpaces, alignSplitPairs, alignSplitsInSpaces } from '../../../src/shared/split-pair-sync.js';
 
 const tab = (id, index, extra = {}) => ({ id, windowId: 1, pinned: false, index, ...extra });
 const byId = tabs => new Map(tabs.map(t => [t.id, t]));
@@ -61,4 +61,28 @@ test('alignSplitInSpaces leaves pinned tabs and favorites alone', () => {
     assert.equal(alignSplitInSpaces(spaces, tabs, 9, { windowId: 1 }), false);
     assert.deepEqual(spaces[0].temporaryTabs, [1]);
     assert.deepEqual(spaces[0].spaceBookmarks, [2]);
+});
+
+test('alignSplitsInSpaces aligns each split view once per window, or only the one it is given', () => {
+    const live = [
+        tab(1, 0, { splitViewId: 5 }),
+        tab(2, 1),
+        tab(3, 2, { splitViewId: 5 }),
+        tab(4, 0, { windowId: 2, splitViewId: 5 }),
+        tab(5, 1, { windowId: 2 }),
+        tab(6, 2, { windowId: 2, splitViewId: 5 })
+    ];
+    const spaces = () => [
+        { id: 'a', temporaryTabs: [1, 2, 3] },
+        { id: 'b', temporaryTabs: [4, 5, 6] }
+    ];
+
+    const both = spaces();
+    assert.equal(alignSplitsInSpaces(both, live), true);
+    assert.deepEqual(both[0].temporaryTabs, [1, 3, 2]);
+    assert.deepEqual(both[1].temporaryTabs, [4, 6, 5]);
+
+    const other = spaces();
+    assert.equal(alignSplitsInSpaces(other, live, { splitViewId: 9 }), false);
+    assert.deepEqual(other[0].temporaryTabs, [1, 2, 3]);
 });

@@ -4,7 +4,7 @@ import { followStoreSettings } from './space-store-settings.js';
 import { sections, spaceForActivation } from './space-membership.js';
 import { removeTab } from './space-tab-removal.js';
 import { asFiled } from './duplicate-tab.js';
-import { alignSplitInSpaces } from './split-pair-sync.js';
+import { alignSplitsInSpaces, splitViewIdOf } from './split-pair-sync.js';
 
 // Wires the browser's events to a SpaceStore: each tab, window and setting change is run in the
 // store's queue and followed by a save, and tab-strip changes ask for the tab groups to be redrawn.
@@ -16,30 +16,32 @@ export function installSpaceStoreEvents(store) {
                 await store.persist();
             })
             .catch(console.error);
+    // Chrome fires a split change for both tabs of a pair; only one of them moves anything.
+    const handleIfChanged = operation =>
+        store
+            .run(async () => {
+                if (await operation()) await store.persist();
+            })
+            .catch(console.error);
     chrome.tabs.onCreated.addListener(tab =>
         handle(async () => {
             const filed = await asFiled(chrome, store, tab);
             store.track(filed, { created: true });
-            if (Number.isInteger(filed.splitViewId) && filed.splitViewId !== -1) {
-                const live = await chrome.tabs.query({ windowId: filed.windowId });
-                const byId = new Map(live.map(t => [t.id, t]));
-                const partner = live.find(t => t.id !== filed.id && t.splitViewId === filed.splitViewId);
-                alignSplitInSpaces(store.spaces, byId, filed.splitViewId, {
-                    windowId: filed.windowId,
-                    preferredTabId: partner?.id
-                });
-            }
+            if (splitViewIdOf(filed) === null) return;
+            // A tab Chrome opened straight into a split view joins the tab it was split with.
+            const live = await chrome.tabs.query({ windowId: filed.windowId });
+            const partner = live.find(t => t.id !== filed.id && t.splitViewId === filed.splitViewId);
+            alignSplitsInSpaces(store.spaces, live, { splitViewId: filed.splitViewId, preferredTabId: partner?.id });
         })
     );
     chrome.tabs.onUpdated.addListener((id, change, tab) => {
         if (change.url || change.pinned !== undefined) handle(() => store.track(tab));
-        if (change.splitViewId !== undefined && change.splitViewId !== -1) {
-            handle(async () => {
-                const live = await chrome.tabs.query({ windowId: tab.windowId });
-                const byId = new Map(live.map(t => [t.id, t]));
-                alignSplitInSpaces(store.spaces, byId, change.splitViewId, { windowId: tab.windowId });
-            });
-        }
+        if (splitViewIdOf(change) !== null)
+            handleIfChanged(async () =>
+                alignSplitsInSpaces(store.spaces, await chrome.tabs.query({ windowId: tab.windowId }), {
+                    splitViewId: change.splitViewId
+                })
+            );
     });
     followLinkPins(chrome, store);
     chrome.tabs.onRemoved.addListener((id, info) => handle(() => removeTab(store, id, info)));
