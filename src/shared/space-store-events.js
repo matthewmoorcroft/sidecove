@@ -31,7 +31,11 @@ export function installSpaceStoreEvents(store) {
             // A tab Chrome opened straight into a split view joins the tab it was split with.
             const live = await chrome.tabs.query({ windowId: filed.windowId });
             const partner = live.find(t => t.id !== filed.id && t.splitViewId === filed.splitViewId);
-            alignSplitsInSpaces(store.spaces, live, { splitViewId: filed.splitViewId, preferredTabId: partner?.id });
+            alignSplitsInSpaces(store.spaces, live, {
+                splitViewId: filed.splitViewId,
+                preferredTabId: partner?.id,
+                shownSpaces: store.active
+            });
         })
     );
     chrome.tabs.onUpdated.addListener((id, change, tab) => {
@@ -39,7 +43,8 @@ export function installSpaceStoreEvents(store) {
         if (splitViewIdOf(change) !== null)
             handleIfChanged(async () =>
                 alignSplitsInSpaces(store.spaces, await chrome.tabs.query({ windowId: tab.windowId }), {
-                    splitViewId: change.splitViewId
+                    splitViewId: change.splitViewId,
+                    shownSpaces: store.active
                 })
             );
     });

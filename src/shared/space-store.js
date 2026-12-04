@@ -147,7 +147,8 @@ export class SpaceStore {
             for (const key of sections) space[key] = (space[key] || []).filter(id => valid.has(id));
         for (const tab of filedAtStart(this, live)) this.track(tab, { created: true });
         // Pair up the split views Chrome restored. A worker restart keeps the order the user chose.
-        if (data.spaceModelVersion !== 2 || !session.spaceSession) alignSplitsInSpaces(this.spaces, live);
+        if (data.spaceModelVersion !== 2 || !session.spaceSession)
+            alignSplitsInSpaces(this.spaces, live, { shownSpaces: this.active });
         this.initialized = true;
         await this.persist();
     }

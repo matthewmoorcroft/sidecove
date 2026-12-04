@@ -1160,3 +1160,22 @@ test('a split pair Chrome restores after a restart is brought together', async (
 
     assert.deepEqual(store.spaces[0].temporaryTabs, [7, 9, 8]);
 });
+
+test('a split Chrome makes across two spaces stays in the space the window shows', async () => {
+    // Window 1 shows space b. From Chrome's tab strip the user splits b's tab 2 with tab 1 of
+    // space a, which sits first in the strip; the pair must not leave the space on screen.
+    session.activeSpaces = { 1: 'b' };
+    tabs[0].index = 0;
+    tabs[1].index = 1;
+    const store = new SpaceStore();
+    store.install();
+    await store.dispatch({ action: 'get' });
+
+    tabs[0].splitViewId = 51;
+    tabs[1].splitViewId = 51;
+    chrome.tabs.onUpdated.emit(1, { splitViewId: 51 }, tabs[0]);
+    await store.run(() => {});
+
+    assert.deepEqual(local.spaces[0].temporaryTabs, []);
+    assert.deepEqual([...local.spaces[1].temporaryTabs].sort(), [1, 2]);
+});

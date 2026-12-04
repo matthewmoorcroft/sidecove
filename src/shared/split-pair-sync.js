@@ -73,10 +73,11 @@ export function alignSplitPairs(temporaryTabs, tabsById, { anchorTabId } = {}) {
  * @param {Array<{id: string, temporaryTabs: number[], spaceBookmarks?: number[], pinnedTabs?: number[]}>} spaces
  * @param {Map<number, {id: number, windowId?: number, index?: number, pinned?: boolean, splitViewId?: number}>} tabsById
  * @param {number} splitViewId
- * @param {{ windowId?: number, preferredTabId?: number }} [options]
+ * @param {{ windowId?: number, preferredTabId?: number, shownSpaceId?: string }} [options]
+ *   shownSpaceId: the space the window shows; a pair split across spaces stays in it.
  * @returns {boolean} true if any space changed
  */
-export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, preferredTabId } = {}) {
+export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, preferredTabId, shownSpaceId } = {}) {
     if (!Number.isInteger(splitViewId) || splitViewId === NO_SPLIT) return false;
     const members = [...tabsById.values()]
         .filter(
@@ -93,9 +94,12 @@ export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, pr
     let anchorTabId = preferredTabId;
 
     if (owners[0] !== owners[1]) {
-        // Put the pair in the anchor's space (the tab that stayed put or sits first in Chrome).
-        const preferredIndex = members.findIndex(m => m.id === preferredTabId);
-        const keepIndex = preferredIndex >= 0 ? preferredIndex : 0;
+        // Put the pair in the anchor's space: the tab that stayed put, else the one in the space
+        // on screen (so the tab you are looking at stays there), else the one first in Chrome.
+        const keepIndex =
+            [members.findIndex(m => m.id === preferredTabId), owners.findIndex(s => s.id === shownSpaceId)].find(
+                i => i >= 0
+            ) ?? 0;
         const moveIndex = keepIndex === 0 ? 1 : 0;
         targetSpace = owners[keepIndex];
         anchorTabId = members[keepIndex].id;
@@ -119,10 +123,11 @@ export function alignSplitInSpaces(spaces, tabsById, splitViewId, { windowId, pr
  *
  * @param {Array<object>} spaces
  * @param {Array<{id: number, windowId?: number, index?: number, pinned?: boolean, splitViewId?: number}>} liveTabs
- * @param {{ splitViewId?: number, preferredTabId?: number }} [options]
+ * @param {{ splitViewId?: number, preferredTabId?: number, shownSpaces?: Object<number, string> }} [options]
+ *   shownSpaces: window id -> the space that window shows (the store's `active`).
  * @returns {boolean} true if any space changed
  */
-export function alignSplitsInSpaces(spaces, liveTabs, { splitViewId, preferredTabId } = {}) {
+export function alignSplitsInSpaces(spaces, liveTabs, { splitViewId, preferredTabId, shownSpaces = {} } = {}) {
     const tabsById = new Map(liveTabs.map(t => [t.id, t]));
     const seen = new Set();
     let changed = false;
@@ -132,7 +137,9 @@ export function alignSplitsInSpaces(spaces, liveTabs, { splitViewId, preferredTa
         const key = `${tab.windowId}:${id}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        if (alignSplitInSpaces(spaces, tabsById, id, { windowId: tab.windowId, preferredTabId })) changed = true;
+        const shownSpaceId = shownSpaces[tab.windowId];
+        if (alignSplitInSpaces(spaces, tabsById, id, { windowId: tab.windowId, preferredTabId, shownSpaceId }))
+            changed = true;
     }
     return changed;
 }

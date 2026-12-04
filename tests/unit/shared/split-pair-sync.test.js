@@ -86,3 +86,22 @@ test('alignSplitsInSpaces aligns each split view once per window, or only the on
     assert.equal(alignSplitsInSpaces(other, live, { splitViewId: 9 }), false);
     assert.deepEqual(other[0].temporaryTabs, [1, 2, 3]);
 });
+
+test('alignSplitInSpaces keeps a pair split across spaces in the space the window shows', () => {
+    const spaces = () => [
+        { id: 'a', temporaryTabs: [1, 2] },
+        { id: 'b', temporaryTabs: [3, 4] }
+    ];
+    const tabs = byId([tab(1, 0, { splitViewId: 9 }), tab(2, 2), tab(3, 1, { splitViewId: 9 }), tab(4, 3)]);
+
+    // Tab 1 sits first in Chrome, but the window shows space b, so tab 1 joins b.
+    const shown = spaces();
+    assert.equal(alignSplitInSpaces(shown, tabs, 9, { windowId: 1, shownSpaceId: 'b' }), true);
+    assert.deepEqual(shown[0].temporaryTabs, [2]);
+    assert.deepEqual(shown[1].temporaryTabs, [1, 3, 4]);
+
+    // The tab a new tab was opened beside still decides first.
+    const preferred = spaces();
+    alignSplitInSpaces(preferred, tabs, 9, { windowId: 1, preferredTabId: 1, shownSpaceId: 'b' });
+    assert.deepEqual(preferred[0].temporaryTabs, [1, 3, 2]);
+});
