@@ -95,7 +95,6 @@ export function showTabContextMenu(
             if (await copyText(link)) showUrlCopyToast('Copied link');
         },
         rename: typeof onRename === 'function' ? onRename : null,
-        renameFavorite: typeof onRename === 'function' ? onRename : null,
         setMuted: value => chrome.tabs.update(tab.id, { muted: value }),
         // Arc-like: update the underlying space bookmark URL to the current tab URL.
         replaceUrl:
