@@ -1549,10 +1549,14 @@ body.popup-open .space-options-container .space-options-dropdown {
 .tab.split-first,
 .tab.split-second {
     --split-border-color: color-mix(in srgb, var(--space-bg-color-dark, #8a8a8a) 45%, rgba(0, 0, 0, 0.25));
-    background: color-mix(in srgb, var(--space-bg-color, #ccc) 82%, white);
     box-shadow:
         inset 3px 0 0 var(--split-border-color),
         inset 0 0 0 1px color-mix(in srgb, var(--split-border-color) 45%, transparent);
+}
+
+/* The pair's tint ranks with a plain .tab, so hover, selection and drop targets still show. */
+.tab:where(.split-first, .split-second) {
+    background: color-mix(in srgb, var(--space-bg-color, #ccc) 82%, white);
 }
 
 .tab.split-first {
@@ -2879,10 +2883,13 @@ body.popup-open .space-options-container .space-options-dropdown {
         color: rgba(0, 0, 0, 0.6);
     }
 
+    .tab:where(.split-first, .split-second) {
+        background: color-mix(in srgb, var(--space-bg-color, #252d30) 88%, white);
+    }
+
     .tab.split-first,
     .tab.split-second {
         --split-border-color: rgba(255, 255, 255, 0.45);
-        background: color-mix(in srgb, var(--space-bg-color, #252d30) 88%, white);
         box-shadow:
             inset 3px 0 0 var(--split-border-color),
             inset 0 0 0 1px rgba(255, 255, 255, 0.14);
@@ -2916,7 +2923,8 @@ body.popup-open .space-options-container .space-options-dropdown {
     }
 
     .tab.split-active .tab-title-display,
-    .tab.split-active .tab-title-input {
+    .tab.split-active .tab-title-input,
+    .tab.selected.split-active .tab-title-display {
         color: #000000;
     }
 
