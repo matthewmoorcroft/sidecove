@@ -200,6 +200,8 @@ folder. On the first load after updating, space order follows the bookmark folde
 order, so a chip order set by dragging before this change resets once; dragging
 chips afterwards moves the folders and the order sticks.
 
+Right-click a folder and choose **Rename Folder**, or double-click its name, to rename it in place: Enter saves the new name to the folder's bookmark, and Escape keeps the old one.
+
 With **Sync spaces to Chrome tab groups** off, right-click a folder and choose **New Folder** to create a child folder. Spaces support up to four folder levels. Turning sync on disables new nested-folder creation and preserves existing folders.
 
 Right-click a folder and choose **Change Folder Icon…** to give it a line symbol or emoji from the same picker spaces use; **Remove Icon** brings the folder symbol back. Chrome bookmark folders have no place for an icon, so a folder's icon is kept by Sidecove on this computer, like a space's icon, and does not sync to your other computers.
