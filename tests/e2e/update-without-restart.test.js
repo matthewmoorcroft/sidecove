@@ -87,7 +87,7 @@ test.each(cases)(
         installPrevious(previous);
         const { browser, extensionId } = await launchUpdatable();
         try {
-            let page = await openSidebar(browser, extensionId);
+            let page = await openSidebar(browser, extensionId, { legacyBuild: Boolean(previous) });
             await createWorkSpace(page);
             const workId = await page.evaluate(async base => {
                 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
