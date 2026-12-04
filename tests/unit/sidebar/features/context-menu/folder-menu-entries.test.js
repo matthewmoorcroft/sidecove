@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
     findFolderSwap,
     folderMenuEntries,
-    folderMoveEntries
+    folderMoveEntries,
+    folderRenameEntries
 } from '../../../../../src/sidebar/features/context-menu/folder-menu-entries.js';
 
 const spaces = [
@@ -34,6 +35,22 @@ test('choosing a space hands that space to onMove', () => {
 
 test('with no other space there is no entry', () => {
     assert.deepEqual(folderMoveEntries({ spaces: [spaces[0]], currentSpaceId: 'a', onMove: () => {} }), []);
+});
+
+test('a folder menu offers Rename Folder, worded like Rename Tab, and runs onRename', () => {
+    let renamed = 0;
+    const entries = folderRenameEntries({ folderId: '42', onRename: () => renamed++ });
+    assert.deepEqual(
+        entries.map(({ label }) => label),
+        ['Rename Folder']
+    );
+    entries[0].action();
+    assert.equal(renamed, 1);
+});
+
+test('a folder with no bookmark yet, or no rename action, has no Rename Folder entry', () => {
+    assert.deepEqual(folderRenameEntries({ folderId: undefined, onRename: () => {} }), []);
+    assert.deepEqual(folderRenameEntries({ folderId: '42' }), []);
 });
 
 test('moving a folder swaps it with its neighbour in one move', () => {
@@ -99,4 +116,21 @@ test('a folder menu leaves out what the folder cannot do', () => {
         ),
         ['Delete Folder']
     );
+});
+
+test('Rename Folder comes first in the folder menu, and only for a folder with a bookmark id', () => {
+    const renameEntries = folderRenameEntries({ folderId: '42', onRename: () => 'rename' });
+    const full = { canCreate: true, canMoveUp: true, canMoveDown: true, renameEntries, actions };
+    assert.deepEqual(labels(folderMenuEntries({ ...full, hasId: true })), [
+        'Rename Folder',
+        'New Folder',
+        'Move Up',
+        'Move Down',
+        'Change Folder Icon…',
+        'Delete Folder'
+    ]);
+    assert.equal(folderMenuEntries({ ...full, hasId: true })[0].action(), 'rename');
+    assert.deepEqual(labels(folderMenuEntries({ ...full, canMoveUp: false, canMoveDown: false, hasId: false })), [
+        'Delete Folder'
+    ]);
 });

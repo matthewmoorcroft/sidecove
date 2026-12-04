@@ -40,7 +40,8 @@ SPACES
 FAVOURITES AND PINNED TABS
 - Favourites are the row of site icons at the top. They are Chrome's own pinned tabs and follow you into every space, or, if you turn on "Separate favorites for each space" in Settings, each space shows only its own.
 - With several windows open, every window can show the same tabs and favourites, one entry per page. A favourite with no tab in the window you are in is dimmed and opens there when you pick it. Turn off "Show tabs and favorites from all windows" in Settings to keep each window to its own.
-- Pinned tabs belong to a single space. Each space keeps its own pinned tabs and nested folders (up to four levels deep), and a folder can have its own icon.
+- Right-click a favourite to copy its link, mute, duplicate or close its tab, or remove it from the row.
+- Pinned tabs belong to a single space. Each space keeps its own pinned tabs and nested folders (up to four levels deep), and a folder can have its own icon. Rename a folder from its right-click menu or by double-clicking its name.
 - An open pinned tab shows a minus button that closes the tab and keeps the pin; a closed one opens in its own new tab.
 - Right-click a closed pinned tab to open it, rename it or add it to your favourites.
 - Hold one tab over a pinned tab for a moment and drop it to make a folder of the two.
@@ -49,7 +50,7 @@ FAVOURITES AND PINNED TABS
 - Spaces, folders and pinned tabs are stored as ordinary Chrome bookmarks in a folder called "Sidecove". If you are signed in to Chrome with sync on, Chrome syncs them with your Google account, and you can see them in the bookmark manager.
 
 BROWSING
-- Split view: right-click a tab and choose "Split View with..." to show two tabs side by side using Chrome's own split view, select two tabs and choose "Open in Split View", or drag a tab onto another and hold it over the middle until "Split View" shows. The pair shows as one block in the list, and you can separate it from the menu or its button. It needs Chrome 155 or later; on older Chrome the entries are not shown.
+- Split view: right-click a tab and choose "Split View with..." to show two tabs side by side using Chrome's own split view, select two tabs and choose "Open in Split View", or drag a tab onto another and hold it over the middle until "Split View" shows. The pair shows as one block in the list, also when you split two tabs from Chrome's own tab strip, and while either half is in use both halves stay lit; you can separate it from the menu or its button. Starting and separating a split from Sidecove needs Chrome 155 or later; from Chrome 140, a split made in Chrome still shows as one block.
 - Back, forward and reload buttons sit at the top of the sidebar and act on the tab you are looking at. Shift-click reload skips the cache. The usual keys (Cmd+[, Cmd+] and Cmd+R on a Mac, Alt+Left, Alt+Right and Ctrl+R elsewhere) work while the sidebar has focus. You can hide the buttons in Settings.
 - Drag a link from a page onto the sidebar to open it in a new tab in your current space. Drag selected text onto it to search Google for it in a new tab. Drop either between two tabs of the list to open it right there.
 
@@ -72,7 +73,7 @@ KEYBOARD SHORTCUTS
 
 HOW IT DIFFERS FROM ARC
 - Sidecove is an extension, not a browser. You keep Chrome, your profile, your other extensions and your Google account.
-- It lives in Chrome's side panel (Chrome 116 or later; split view needs Chrome 155 or later). Chrome's own tab strip stays where it is.
+- It lives in Chrome's side panel (Chrome 116 or later; starting a split view from Sidecove needs Chrome 155 or later). Chrome's own tab strip stays where it is.
 - It does not copy everything Arc does. It can import your spaces, pinned tabs and folders from Arc's sidebar file, which you choose yourself; the file is read in your browser and sent nowhere. If you already use Chrome tab groups, it can offer to turn them into spaces.
 
 PRIVATE AND OPEN

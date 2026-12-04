@@ -22,6 +22,15 @@ let server, base, browser, page, homeId, otherId, ids;
 const folderRow = id => `.space.active .folder[data-bookmark-id="${id}"]`;
 const rowFor = name => `.tab[data-url="${base}/${name}"]`;
 const pinnedLoose = name => `.space.active .tabs-container[data-tab-type="pinned"] > ${rowFor(name)}`;
+// The favorites bar at the top holds Chrome's pinned tabs, found by tab id.
+const topIds = {};
+const topIcon = name => `#pinnedFavicons .pinned-favicon[data-tab-id="${topIds[name]}"]`;
+const pinTop = async name =>
+    (topIds[name] = await page.evaluate(
+        async url => (await chrome.tabs.create({ url, pinned: true, active: false })).id,
+        `${base}/${name}`
+    ));
+const dimmedIcon = '#pinnedFavicons .pinned-favicon.saved-favorite';
 // A point below the last row, beside any open menu, since a right-click on the menu is the menu's.
 const emptyListPoint = () =>
     page.$eval('#spacesList', list => {
@@ -47,6 +56,10 @@ const MENU = {
     pinned: labels => labels.includes('Unpin Tab'),
     saved: labels => labels.includes('Remove Bookmark') && !labels.includes('Close Tab'),
     folder: labels => labels.includes('Delete Folder'),
+    // A favorite in the top bar: its tab, and its way out of the bar.
+    favorite: labels => labels.includes('Close Tab') && labels.includes('Remove from Favorites'),
+    // A favorite in the top bar with no tab in this window.
+    dimmed: labels => labels.join() === 'Remove from Favorites',
     space: labels => labels.includes('Rename Space…')
 };
 
@@ -81,6 +94,9 @@ const TARGETS = [
     },
     { name: 'a folder', kind: 'folder', selector: () => `${folderRow(ids.outer)} > .folder-header` },
     { name: 'a folder inside a folder', kind: 'folder', selector: () => `${folderRow(ids.inner)} > .folder-header` },
+    // 1.4.3 opened no menu here at all: the icon had no menu, and Chrome's page menu was gone.
+    { name: 'a favorite in the top bar', kind: 'favorite', selector: () => topIcon('top') },
+    { name: 'a favorite in the top bar with no open tab', kind: 'dimmed', selector: () => dimmedIcon },
     { name: 'the space header', kind: 'space', selector: () => '.space.active .space-header' },
     { name: "the space's chip", kind: 'space', selector: () => `#spaceSwitcher button[data-space-id="${homeId}"]` }
 ];
@@ -90,14 +106,22 @@ const NO_MENU = [
     { name: 'the divider above Clear', point: () => pointIn(page, '.space.active .temp-header .divider-line') },
     { name: 'the Clear button', point: () => pointIn(page, '.space.active .clean-tabs-btn') },
     { name: 'the New Tab row', point: () => pointIn(page, '.space.active .new-tab-btn') },
-    { name: 'a favorite in the top bar', point: () => pointIn(page, '#pinnedFavicons .pinned-favicon[data-tab-id]') },
     {
         name: 'the empty part of the favorites bar',
-        point: () =>
-            page.$eval('#pinnedFavicons', bar => {
+        // The icons stretch to fill the bar, so the empty part is the gap between two of them.
+        point: async () => {
+            const point = await page.$eval('#pinnedFavicons', bar => {
                 const rect = bar.getBoundingClientRect();
-                return { x: rect.right - 10, y: rect.top + rect.height / 2 };
-            })
+                const y = rect.top + rect.height / 2;
+                for (let x = rect.left + 1; x < rect.right; x++) {
+                    const hit = document.elementFromPoint(x, y);
+                    if (bar.contains(hit) && !hit.closest('.pinned-favicon')) return { x, y };
+                }
+                return null;
+            });
+            expect(point).not.toBeNull();
+            return point;
+        }
     },
     {
         name: 'the empty part of the navigation bar',
@@ -234,8 +258,13 @@ beforeAll(async () => {
         await page.evaluate(url => chrome.tabs.create({ url, active: false }), `${base}/${name}`);
         await page.waitForSelector(`.space.active ${rowFor(name)}[data-tab-id]`);
     }
-    await page.evaluate(url => chrome.tabs.create({ url, pinned: true, active: false }), `${base}/top`);
-    await page.waitForSelector('#pinnedFavicons .pinned-favicon[data-tab-id]');
+    await pinTop('top');
+    await page.waitForSelector(topIcon('top'));
+    // A favorite whose tab is closed stays in the top bar, dimmed.
+    await pinTop('top-closed');
+    await page.waitForSelector(topIcon('top-closed'));
+    await page.evaluate(id => chrome.tabs.remove(id), topIds['top-closed']);
+    await page.waitForSelector(dimmedIcon);
     await page.bringToFront();
     await watchPageMenu(page);
 }, 90000);
@@ -548,19 +577,57 @@ describe('text boxes keep the browser’s text menu', () => {
     });
 });
 
+// A favorite in the top bar is a pinned tab: its menu acts on that tab, and a Control-click on a
+// Mac opens the menu without also switching to the tab.
+describe('a favorite in the top bar', () => {
+    test('Remove from Favorites takes it out of the top bar and keeps its tab', async () => {
+        const tabId = await pinTop('top-removed');
+        await rightClick(page, topIcon('top-removed'));
+        await expectOnly('favorite');
+        await chooseItem('Remove from Favorites');
+        await page.waitForFunction(selector => !document.querySelector(selector), {}, topIcon('top-removed'));
+        await expectNone();
+        expect((await page.evaluate(id => chrome.tabs.get(id), tabId)).pinned).toBe(false);
+        await page.evaluate(id => chrome.tabs.remove(id), tabId);
+    });
+
+    test('a Control-click on a Mac opens its menu and stays on the tab you are on', async () => {
+        const isMac = await page.evaluate(() => /Mac/i.test(navigator.platform));
+        const activeBefore = await page.evaluate(
+            async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id
+        );
+        const icon = await pointIn(page, topIcon('top'));
+        await page.keyboard.down('Control');
+        await page.mouse.click(icon.x, icon.y);
+        await page.keyboard.up('Control');
+        await sleep(800);
+        const activeAfter = await page.evaluate(
+            async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id
+        );
+        if (isMac) {
+            expect(activeAfter).toBe(activeBefore);
+            await expectOnly('favorite');
+        } else {
+            // Elsewhere a Control-click is a click: it switches to the favorite's tab.
+            expect(activeAfter).not.toBe(activeBefore);
+            await page.bringToFront();
+        }
+    });
+});
+
 // A favorite with no open tab has a link and a name but no tab: it opens, is renamed, and goes to
 // the top bar from its menu. Each item is chosen as a person would, then the row is put back.
 describe('a favorite with no open tab', () => {
     const spare = () => pinnedLoose('spare');
     const notOpen = () => `${spare()}.bookmark-only`;
 
-    test('offers Open, Rename Favorite and Add to Favorites besides its link, move and removal', async () => {
+    test('offers Open, Rename Tab and Add to Favorites besides its link, move and removal', async () => {
         await rightClick(page, notOpen());
         const [labels] = await openMenus(page);
         expect(labels).toEqual([
             'Open',
             'Copy Link',
-            'Rename Favorite',
+            'Rename Tab',
             'Add to Favorites',
             'Move to Space',
             'Remove Bookmark'
@@ -580,9 +647,9 @@ describe('a favorite with no open tab', () => {
         await page.waitForSelector(notOpen());
     });
 
-    test('Rename Favorite renames its bookmark', async () => {
+    test('Rename Tab renames its bookmark', async () => {
         await rightClick(page, notOpen());
-        await chooseItem('Rename Favorite');
+        await chooseItem('Rename Tab');
         const input = `${notOpen()} .tab-title-input`;
         await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
         await page.keyboard.type('Renamed spare');
@@ -603,7 +670,7 @@ describe('a favorite with no open tab', () => {
 
     test('Escape while renaming keeps the name', async () => {
         await rightClick(page, notOpen());
-        await chooseItem('Rename Favorite');
+        await chooseItem('Rename Tab');
         const input = `${notOpen()} .tab-title-input`;
         await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, input);
         await page.keyboard.type('Not kept');
