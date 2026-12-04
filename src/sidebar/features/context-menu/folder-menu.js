@@ -1,6 +1,6 @@
 import { Logger } from '../../../shared/logger.js';
 import { showMenu } from '../../dom-manager.js';
-import { findFolderSwap, folderMenuEntries, folderMoveEntries } from './folder-menu-entries.js';
+import { findFolderSwap, folderMenuEntries, folderMoveEntries, folderRenameEntries } from './folder-menu-entries.js';
 import { liveFolder } from './live-target.js';
 
 // The right-click menu of a folder in a space. It goes through showMenu like every other menu, so
@@ -32,6 +32,15 @@ export async function showFolderMenu(folderElement, x, y, isCurrent, deps) {
         canMoveUp: Boolean(findFolderSwap(siblings, folderId, -1)),
         canMoveDown: Boolean(findFolderSwap(siblings, folderId, 1)),
         hasId: Boolean(folderId),
+        // The same inline editor a double-click on the folder's name opens.
+        renameEntries: folderRenameEntries({
+            folderId,
+            onRename: whenShown(folderElement, folder =>
+                folder
+                    .querySelector(':scope > .folder-header')
+                    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+            )
+        }),
         // The whole folder moves, as when it is dropped on a space chip, and you follow it.
         moveEntries: folderMoveEntries({
             spaces: deps.spaces,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Rename a folder from its right-click menu.** A folder's menu now starts with **Rename Folder**, worded like a tab's **Rename Tab**. It opens the same name box as double-clicking the folder's name, with the name selected: Enter saves it, Escape keeps the old one. Until now the only way was to double-click the name quickly enough. No new permissions.
+- **Clicking in a folder's name box while you rename it no longer opens or closes the folder.** The click only places the cursor, as in any text box, so the folder's tabs stay where they were. No new permissions.
+
 ## 1.4.4
 
 Favorites in the top bar now have their own right-click menu. This release also includes 1.4.3 and 1.4.2, which did not reach the Chrome Web Store, so people updating from the store's 1.4.1 get them now: right-click empty space in a space for its menu, as in Arc; open, rename or add to your favorites a pinned tab whose tab is closed, from its menu; menus that behave one way everywhere (one at a time, Escape closes them, a folder's menu stays inside the panel, a tab or favorite inside a folder opens only its own menu, and no more Chrome menu for web pages inside the panel); and a setup guide whose Sidebar location step matches Chrome 150 and later again. No new permissions.
