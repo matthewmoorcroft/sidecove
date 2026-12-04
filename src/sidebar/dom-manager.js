@@ -23,6 +23,8 @@ import { MENU_ID } from './features/popups/popup-owner.js';
 import { popups } from './features/popups/panel-popups.js';
 import { fillSpaceMenuItem } from './features/context-menu/space-menu-item.js';
 import { drawSpaceIcon } from './features/space-icons/draw-space-icon.js';
+// Moved to features/tab-activation/active-row.js; still exported from here for the code that imports it.
+export { activateTabInDOM, clearAllActiveStates } from './features/tab-activation/active-row.js';
 
 // DOM Elements
 const spacesList = document.getElementById('spacesList');
@@ -124,18 +126,6 @@ export function showSpaceNameInput() {
         errorPopup.remove();
     }, 3000);
     return;
-}
-
-export function activateTabInDOM(tabId) {
-    // Remove active class from all tabs and pinned favicons
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.pinned-favicon').forEach(f => f.classList.remove('active'));
-
-    // If there's a tab element with this ID, mark it active
-    const targetTab = document.querySelector(`[data-tab-id="${tabId}"]`);
-    if (targetTab) {
-        targetTab.classList.add('active');
-    }
 }
 
 let switchingSpaceFrame = 0;
@@ -625,17 +615,6 @@ export function getPinnedContainer(spaceElement) {
  */
 export function getTempContainer(spaceElement) {
     return spaceElement?.querySelector('[data-tab-type="temporary"]') ?? null;
-}
-
-// ============================================================================
-// Active State Management
-// ============================================================================
-
-/**
- * Clear active state from all tabs and pinned favicons
- */
-export function clearAllActiveStates() {
-    document.querySelectorAll('.tab, .pinned-favicon').forEach(el => el.classList.remove('active'));
 }
 
 // ============================================================================

@@ -159,7 +159,7 @@ describe('Tab menus', () => {
             'Open',
             'Copy Link',
             '-',
-            'Rename Favorite',
+            'Rename Tab',
             '-',
             'Add to Favorites',
             'Move to Space',

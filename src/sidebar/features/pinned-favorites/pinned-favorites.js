@@ -9,10 +9,13 @@ import { ALL_WINDOWS_SETTING, FAVORITE_TABS_KEY, SAVED_FAVORITES_KEY } from '../
 import { favoriteBarItems, favoriteIdBefore } from '../saved-favorites/favorite-bar.js';
 import { createSavedFavoriteIcon, refreshSavedFavoriteIcon } from '../saved-favorites/saved-favorite-icon.js';
 import { savedFavoritesRequest } from '../saved-favorites/saved-favorites-client.js';
-import { showMenu } from '../../dom-manager.js';
+import { copyText, showMenu, showUrlCopyToast } from '../../dom-manager.js';
+import { menus } from '../popups/panel-popups.js';
 import { pinnedTabIndexAt } from './pin-index.js';
+import { showFavoriteIconMenu } from './favorite-icon-menu.js';
 
 export function createPinnedFavorites({
+    isMac,
     getWindow,
     showsAllWindows,
     getActiveSpaceId,
@@ -35,8 +38,12 @@ export function createPinnedFavorites({
     const showsSavedList = () => showsAllWindows() && !getWindow().incognito;
     const request = (action, payload) =>
         savedFavoritesRequest(action, payload).catch(error => Logger.warn(`Could not ${action} favorite:`, error));
+    const menuUi = { copyText, showMenu, showCopied: () => showUrlCopyToast('Copied link') };
+    // On a Mac a Control-click is a right-click: it opens the menu and must not also open the page.
+    const picks = event => event.button === MOUSE_BUTTON.LEFT && !(isMac && event.ctrlKey);
     const savedFavoriteIcon = favorite =>
         createSavedFavoriteIcon(favorite, {
+            picks,
             open: () => request('open', { favoriteId: favorite.id, windowId: getWindow().id }),
             showMenu: event =>
                 showMenu(event.pageX, event.pageY, [
@@ -127,7 +134,7 @@ export function createPinnedFavorites({
                 faviconElement.appendChild(img);
                 if (otherWindow) markOtherWindowFavicon(faviconElement);
                 faviconElement.addEventListener('mousedown', event => {
-                    if (event.button !== MOUSE_BUTTON.LEFT) return;
+                    if (!picks(event)) return;
                     // Another window's pin stays there; picking it opens the page pinned in this window.
                     if (otherWindow) {
                         openHere(tab, getWindow().id).catch(error => Logger.warn('Could not open favorite:', error));
@@ -138,6 +145,9 @@ export function createPinnedFavorites({
                     faviconElement.classList.add('active');
                     chrome.tabs.update(tab.id, { active: true });
                 });
+                menus.register(faviconElement, (event, isCurrent) =>
+                    showFavoriteIconMenu(event, isCurrent, { tabId: tab.id, otherWindow, chrome, ui: menuUi })
+                );
 
                 // Add drag event listeners for pinned favicon
                 faviconElement.addEventListener('dragstart', () => {
