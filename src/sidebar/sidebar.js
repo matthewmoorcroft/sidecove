@@ -2877,7 +2877,7 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
     });
     pinnedContainer.appendChild(pinnedFragment);
     tempContainer.appendChild(tempFragment);
-    if (splitView.supported) markSplitRows(tempContainer, tabId => splitView.separate(tabId));
+    markSplitRows(tempContainer, splitView.supported ? tabId => splitView.separate(tabId) : null);
     const spaceElement = pinnedContainer.closest('.space');
     if (spaceElement) spaceElement.dataset.bookmarkTreeUnavailable = treeAvailable ? 'false' : 'true';
     return true;
