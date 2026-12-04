@@ -1,4 +1,5 @@
 import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
+import { rightClick } from './helpers/menus.js';
 
 // Rename Folder in a folder's right-click menu opens the same inline editor a double-click on its
 // name does: Enter saves the new name to the bookmark folder, Escape keeps the old one.
@@ -8,24 +9,15 @@ const spacesInStore = () =>
     page.evaluate(async () => (await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' })).spaces);
 const folderRow = () => `.space.active .folder[data-bookmark-id="${folderId}"]`;
 const bookmarkTitle = () => page.evaluate(async id => (await chrome.bookmarks.get(id))[0].title, folderId);
-const menuLabels = () =>
-    page.$$eval('.context-menu:not(.submenu) > .context-menu-item', items =>
-        items.map(item => item.firstChild.textContent.trim())
-    );
-const openFolderMenu = async () => {
-    await page.$eval(`${folderRow()} > .folder-header`, el => {
-        const r = el.getBoundingClientRect();
-        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 }));
-    });
-    await page.waitForSelector('.context-menu .context-menu-item');
-};
+// A real right-click and a real click, so the panel's mousedown handlers run as they do for a person.
+const openFolderMenu = () => rightClick(page, `${folderRow()} > .folder-header`);
 const chooseRename = async () => {
     const entry = await page.evaluateHandle(() =>
         [...document.querySelectorAll('.context-menu > .context-menu-item')].find(
             item => item.textContent.trim() === 'Rename Folder'
         )
     );
-    await entry.evaluate(el => el.click());
+    await entry.asElement().click();
     await page.waitForFunction(
         selector => document.activeElement === document.querySelector(`${selector} > .folder-header .folder-name`),
         { polling: 100, timeout: 5000 },
@@ -59,8 +51,9 @@ afterAll(async () => {
 
 describe('Rename Folder in the folder menu', () => {
     test('is the first entry of the folder menu', async () => {
-        await openFolderMenu();
-        const labels = await menuLabels();
+        const menus = await openFolderMenu();
+        expect(menus).toHaveLength(1);
+        const [labels] = menus;
         expect(labels[0]).toBe('Rename Folder');
         expect(labels.filter(label => label === 'Rename Folder')).toHaveLength(1);
         await page.keyboard.press('Escape');
