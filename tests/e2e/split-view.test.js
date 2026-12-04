@@ -80,6 +80,12 @@ const waitForPair = (a, b) =>
         a,
         b
     );
+// Ends the split view the tab is in, if any, so the next test starts from unsplit tabs.
+const unsplit = id =>
+    page.evaluate(async id => {
+        const tab = await chrome.tabs.get(id);
+        if (tab.splitViewId !== -1) await chrome.tabs.unsplit(tab.splitViewId);
+    }, id);
 const waitForNoPair = () =>
     page.waitForFunction(
         () => !document.querySelector('.space.active .tab.split-first, .space.active .tab.split-second'),
@@ -277,6 +283,8 @@ test('a split view created directly in Chrome brings its two tabs together and h
         polling: 100,
         timeout: 10000
     });
+    await unsplit(ids.one);
+    await waitForNoPair();
 });
 
 test('a new tab opened straight into a split view from Chrome lands beside its partner as a pair', async () => {
@@ -308,4 +316,59 @@ test('a new tab opened straight into a split view from Chrome lands beside its p
         ids.two,
         createdId
     );
+    await unsplit(ids.two);
+    await waitForNoPair();
+});
+
+test('a split row still lightens on hover and shows when it is selected', async () => {
+    if (!supported) return;
+    await page.evaluate(
+        async (a, b) => {
+            const [tabA, tabB] = await Promise.all([chrome.tabs.get(a), chrome.tabs.get(b)]);
+            // Chrome splits only neighbours; moving b from left of a frees a place first.
+            await chrome.tabs.move(b, { index: tabB.index < tabA.index ? tabA.index : tabA.index + 1 });
+            await chrome.tabs.createSplit([a, b]);
+        },
+        ids.three,
+        ids.four
+    );
+    await waitForPair(ids.three, ids.four);
+    // Show the panel's own tab, so neither half is active and the page is drawn while it is read.
+    await page.bringToFront();
+    await page.waitForFunction(
+        id => {
+            const row = document.querySelector(`.space.active .tab[data-tab-id="${id}"]`);
+            return row && !row.classList.contains('active') && !row.classList.contains('split-active');
+        },
+        { polling: 100, timeout: 10000 },
+        ids.four
+    );
+    const background = () => page.$eval(rowSelector(ids.four), el => getComputedStyle(el).backgroundColor);
+    // Let the row's background transition finish before reading it.
+    const settled = async () => {
+        await sleep(300);
+        return background();
+    };
+    await page.mouse.move(0, 0);
+    const resting = await settled();
+
+    await page.hover(rowSelector(ids.four));
+    expect(await settled()).not.toBe(resting);
+    await page.mouse.move(0, 0);
+    expect(await settled()).toBe(resting);
+
+    await page.$eval(rowSelector(ids.four), el =>
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, ctrlKey: true }))
+    );
+    await page.waitForSelector(`${rowSelector(ids.four)}.selected`);
+    expect(await settled()).not.toBe(resting);
+
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(
+        id => !document.querySelector(`.space.active .tab.selected[data-tab-id="${id}"]`),
+        {},
+        ids.four
+    );
+    await unsplit(ids.three);
+    await waitForNoPair();
 });
