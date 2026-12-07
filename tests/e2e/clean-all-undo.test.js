@@ -79,9 +79,14 @@ async function openHttpTab(p, spaceId, name, { active = false } = {}) {
 // Chrome will not let the extension open a file URL without file access, which is the bug;
 // a person opens it from the address bar, and the test does the same through the browser.
 async function openFileTab(p, spaceId) {
+    // An earlier test's file tab can still be open, so take the one opened here.
+    const before = await p.evaluate(async () => (await chrome.tabs.query({})).map(t => t.id));
     const filePage = await browser.newPage();
     await filePage.goto(fileUrl);
-    const id = await p.evaluate(async () => (await chrome.tabs.query({})).find(t => t.url.startsWith('file:')).id);
+    const id = await p.evaluate(
+        async before => (await chrome.tabs.query({})).find(t => t.url.startsWith('file:') && !before.includes(t.id)).id,
+        before
+    );
     await p.evaluate(
         (tabId, spaceId) => chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId, spaceId }),
         id,

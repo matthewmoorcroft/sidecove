@@ -4176,7 +4176,8 @@ function handleTabUpdate(tabId, changeInfo, tab) {
                         space.spaceBookmarks = space.spaceBookmarks.filter(id => id !== tabId);
                         space.temporaryTabs = space.temporaryTabs.filter(id => id !== tabId);
                     });
-                    await Utils.removePinnedTabState(tabId);
+                    // The worker clears the link; the list need not wait for it.
+                    forgetFavoriteLink(tabId);
                     saveSpaces();
                     editorSessions.dispose('tab', tabId);
                     disposeEditorsInElement(tabElement);
@@ -4396,11 +4397,17 @@ const handleTabActivated = createTabActivationHandler({
     scrollToTab
 });
 
+// A tab closed or pinned in Chrome loses its link to its favorite. The worker makes the change, and
+// the list does not wait for its answer.
+function forgetFavoriteLink(tabId) {
+    Utils.removePinnedTabState(tabId).catch(error => Logger.warn('Could not clear a favorite link:', error));
+}
+
 async function handleTabRemove(tabId) {
     Logger.log('Tab removed:', tabId);
     closeFocus.noteRemoval(tabId);
     editorSessions.dispose('tab', tabId);
-    await Utils.removePinnedTabState(tabId);
+    forgetFavoriteLink(tabId);
     // Get tab element before removing it
     const tabElement = document.querySelector(`[data-tab-id="${tabId}"]`);
     if (!tabElement) return;

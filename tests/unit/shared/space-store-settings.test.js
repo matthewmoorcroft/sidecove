@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { SpaceStore, ownerOf } from '../../../src/shared/space-store.js';
 import { followStoreSettings, readStoreSettings } from '../../../src/shared/space-store-settings.js';
+import { useLocalTabRecords } from '../../../src/shared/tab-records.js';
 
 let local, session, sync, tabs, bookmarks;
 const area = data => ({
@@ -110,6 +111,8 @@ test('a new value of the setting applies without a restart, and other settings k
 
 async function startStore() {
     const store = new SpaceStore();
+    // As the worker does: its own changes to favorite links go straight to the store's writer.
+    useLocalTabRecords(store.tabRecords);
     store.install();
     await store.dispatch({ action: 'get' });
     return store;

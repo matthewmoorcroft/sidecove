@@ -15,6 +15,7 @@ import { importSpaces } from './import-spaces.js';
 import { forNewSession, forSnapshot, noteReopened, noteRestarted, restoreRecordFor } from './restore-records.js';
 import { alignSplitsInSpaces } from './split-pair-sync.js';
 import { Logger } from './logger.js';
+import { TAB_LINKS_KEY, TAB_NAMES_KEY, createTabRecordWriter } from './tab-records.js';
 export { tabIds, ownerOf } from './space-membership.js';
 // Moved to space-patch.js; still exported from here for the panels and tests that import it.
 export { applySpacePatch };
@@ -34,6 +35,8 @@ export class SpaceStore {
         // open tabs; background/closed-window-reopen.js uses them to know what each window holds.
         this.onTabRemoved = null;
         this.onPersisted = null;
+        // The only writer of favorite links, custom tab names and idle times (tab-records.js).
+        this.tabRecords = createTabRecordWriter({ store: this });
     }
     run(operation) {
         const pending = this.chain.then(async () => {
@@ -132,7 +135,7 @@ export class SpaceStore {
             this.active = {};
             this.lastActive = null;
             this.restoredRanks.clear();
-            await chrome.storage.local.set({ pinnedTabStatesById: {}, tabNameOverridesById: {}, tabLastActivity: {} });
+            await this.tabRecords.apply({ op: 'reset' });
         } else {
             this.restoreQueue = session.spaceRestoreQueue || [];
         }
@@ -241,17 +244,14 @@ export class SpaceStore {
     async persist() {
         const tabs = new Map((await chrome.tabs.query({})).map(t => [t.id, t]));
         this.restoreQueue = this.restoreQueue.filter(t => this.spaces.some(s => s.id === t.spaceId));
-        const metadata = await chrome.storage.local.get(['pinnedTabStatesById', 'tabNameOverridesById']);
-        const pinnedStates = metadata.pinnedTabStatesById || {};
-        const overrides = metadata.tabNameOverridesById || {};
         if (this.restoredMetadata.length) {
-            for (const record of this.restoredMetadata) {
-                if (record.pinnedState) pinnedStates[record.tabId] = record.pinnedState;
-                if (record.nameOverride) overrides[record.tabId] = record.nameOverride;
-            }
-            await chrome.storage.local.set({ pinnedTabStatesById: pinnedStates, tabNameOverridesById: overrides });
+            const records = this.restoredMetadata;
             this.restoredMetadata = [];
+            await this.tabRecords.apply({ op: 'restore', records });
         }
+        const metadata = await chrome.storage.local.get([TAB_LINKS_KEY, TAB_NAMES_KEY]);
+        const pinnedStates = metadata[TAB_LINKS_KEY] || {};
+        const overrides = metadata[TAB_NAMES_KEY] || {};
         const snapshot = [];
         for (const space of this.spaces)
             for (const section of sections) {

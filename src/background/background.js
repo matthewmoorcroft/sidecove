@@ -18,11 +18,14 @@ import { registerBookmarkListeners } from './bookmark-events.js';
 import { enqueueBookmarkOperation } from './bookmark-writer.js';
 import { registerSavedFavorites } from './saved-favorites.js';
 import { registerClosedWindowReopen } from './closed-window-reopen.js';
+import { registerTabRecords } from './tab-records.js';
 
 registerBookmarkListeners();
 
 const spaceStore = new SpaceStore();
 spaceStore.install();
+// The worker is the only writer of favorite links, custom names and idle times.
+const tabRecords = registerTabRecords({ spaceStore });
 registerSavedFavorites({ chrome, spaceStore });
 registerClosedWindowReopen({ spaceStore });
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -50,7 +53,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
 });
 
-import { Utils } from '../shared/utils.js';
 import { Logger } from '../shared/logger.js';
 import { copyCurrentTabUrlWithFallback } from './url-copy.js';
 import { parseSpaceCommand, switchSpaceWithoutSidebar } from '../shared/space-navigation.js';
@@ -189,15 +191,10 @@ async function switchSpaceFromCommand(request) {
 }
 
 // Auto-archive: the alarm and the tab activity it reads.
-const { removeTabLastActivity, setupAutoArchiveAlarm } = registerAutoArchive(spaceStore, archive);
+const { setupAutoArchiveAlarm } = registerAutoArchive(spaceStore, archive);
 
-// Clean up timestamp when a tab is closed
-chrome.tabs.onRemoved.addListener(async (tabId, removeInfo) => {
-    await removeTabLastActivity(tabId);
-
-    // Clean up tab name override for closed tab
-    await Utils.removeTabNameOverride(tabId);
-});
+// A closed tab's idle time and custom name go with it.
+chrome.tabs.onRemoved.addListener(tabId => tabRecords.change({ op: 'forget', tabId }).catch(Logger.warn));
 
 // Optional: Listen for messages from options page to immediately update alarm
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
