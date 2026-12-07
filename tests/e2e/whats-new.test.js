@@ -69,6 +69,21 @@ test('an update after setup was finished opens the What’s new page once, not t
             'installation-onboarding.html?replay=1'
         );
         expect(await openPages(browser, guide)).toEqual([]);
+        // One quiet thank-you line under the intro, a plain link to the Sponsors page in a new tab.
+        expect(await page.$('.welcome > #support')).not.toBeNull();
+        expect(
+            await page.$eval('#support', el => ({
+                text: el.textContent,
+                href: el.querySelector('a').href,
+                target: el.querySelector('a').target,
+                rel: el.querySelector('a').rel
+            }))
+        ).toEqual({
+            text: '☕ Enjoying Sidecove? You can say thanks with a coffee.',
+            href: 'https://github.com/sponsors/matthewmoorcroft',
+            target: '_blank',
+            rel: 'noopener'
+        });
         expect(await page.evaluate(() => chrome.storage.sync.get('updateNotesVersion'))).toEqual({
             updateNotesVersion: updated
         });

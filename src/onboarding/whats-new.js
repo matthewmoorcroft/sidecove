@@ -2,6 +2,7 @@ import { UPDATE_NOTES } from '../shared/update-notes.js';
 import { newShortcutRows, suggestedKeyText } from './new-shortcuts.js';
 import { moreText, shortList } from './whats-new-list.js';
 import { openShortcutSettings } from './shortcut-cards.js';
+import { supportLine } from '../shared/support-link.js';
 
 const $ = id => document.getElementById(id);
 const { notes, shortcuts } = UPDATE_NOTES;
@@ -17,6 +18,9 @@ for (const note of shown) {
 $('whats-new-more').prepend(moreText(more));
 $('whats-new-summary').hidden = !notes.length;
 $('whats-new-empty').hidden = notes.length > 0 || shortcuts.length > 0;
+// One quiet thank-you line under the intro, where it is seen but comes after the news.
+const support = supportLine(document, 'whats-new-thanks');
+if (support) document.querySelector('.welcome').append(support);
 
 async function loadShortcuts() {
     if (!shortcuts.length) return;

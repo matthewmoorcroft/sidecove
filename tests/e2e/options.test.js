@@ -110,6 +110,21 @@ describe('Options Page', () => {
             }
         });
 
+        test('Getting started has one quiet thank-you line linking to the Sponsors page', async () => {
+            await optionsPage.waitForSelector('section[aria-labelledby="gettingStartedHeading"] > #support');
+            expect(
+                await optionsPage.$eval('#support', el => ({
+                    text: el.textContent,
+                    href: el.querySelector('a').href,
+                    target: el.querySelector('a').target
+                }))
+            ).toEqual({
+                text: '☕ Enjoying Sidecove? You can say thanks with a coffee.',
+                href: 'https://github.com/sponsors/matthewmoorcroft',
+                target: '_blank'
+            });
+        });
+
         test('should have all settings elements present', async () => {
             try {
                 logTestStep('Checking all settings elements...');
