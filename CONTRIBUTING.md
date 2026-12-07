@@ -18,6 +18,8 @@ Extension code is in `src/`, split by the extension context it runs in: `backgro
 
 The service worker's listeners run in the order it registers them, and some depend on that order: [docs/architecture/worker-events.md](docs/architecture/worker-events.md) lists it for each event, and `tests/unit/background/event-order.test.js` fails if it changes. Every message between the pages and the worker is named in `src/shared/messages.js`, with who answers it.
 
+Sidecove checks a few invariants (one popup open at a time; each tab listed once) when debug logging is on or the build is loaded unpacked, in `src/shared/invariants.js`. The end-to-end suite fails any test during which one breaks.
+
 ## Build and load
 
 - `npm run build`: production build to `dist/`.

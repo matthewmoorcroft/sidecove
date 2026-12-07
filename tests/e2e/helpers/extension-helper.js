@@ -5,6 +5,7 @@
 import puppeteer from 'puppeteer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { watchInvariants } from './invariants.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -105,6 +106,7 @@ export async function launchBrowserWithExtension(options = {}) {
     // test is about that guide.
     if (!options.keepSetupGuide) await closeSetupGuide(browser, extensionId);
 
+    watchInvariants(browser);
     return { browser, extensionId };
 }
 

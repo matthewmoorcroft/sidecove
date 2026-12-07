@@ -125,6 +125,11 @@ const Logger = {
     },
 
     /**
+     * Whether debug logging is on now
+     */
+    enabled: () => shouldLog(),
+
+    /**
      * Initialize the logger (call this early in extension lifecycle)
      */
     initialize: initializeLogger
