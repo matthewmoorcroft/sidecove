@@ -1,3 +1,4 @@
+import { MESSAGE_TYPES, isMessageType } from './messages.js';
 import { cleanupPracticeTabs, preparePractice } from './tour-practice.js';
 export const TOUR_KEY = 'sidebarTourV2';
 export const TOUR_STEPS = [
@@ -127,7 +128,7 @@ export function reduceTour(previous, action) {
 export function registerTourMessages() {
     let queue = Promise.resolve();
     chrome.runtime.onMessage.addListener((message, sender, reply) => {
-        if (message.type !== 'sidebarTour') return;
+        if (!isMessageType(message, MESSAGE_TYPES.sidebarTour)) return;
         const operation = queue
             .catch(() => {})
             .then(async () => {

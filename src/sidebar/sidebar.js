@@ -56,6 +56,7 @@ import {
     colorOverridesChanged
 } from './features/color-overrides/apply-color-overrides.js';
 import { spaceRequest } from '../shared/space-client.js';
+import { MESSAGE_ACTIONS, MESSAGE_COMMANDS, isMessageAction, isMessageCommand } from '../shared/messages.js';
 import {
     addArchivedTab,
     archiveTab,
@@ -193,7 +194,12 @@ async function openSpace(spaceId) {
 
 // Shortcuts from chrome://extensions/shortcuts reach the sidebar of the focused window.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message.command !== 'switchSpace' || !sidebarReady || message.windowId !== currentWindow?.id) return false;
+    if (
+        !isMessageCommand(message, MESSAGE_COMMANDS.switchSpace) ||
+        !sidebarReady ||
+        message.windowId !== currentWindow?.id
+    )
+        return false;
     applySpaceRequest(message.request).then(
         () => sendResponse({ handled: true }),
         error => {
@@ -209,7 +215,7 @@ function disposeEditorsInElement(element) {
 }
 
 chrome.runtime.onMessage.addListener(message => {
-    if (message.action !== 'sidecoveBookmarksChanged') return;
+    if (!isMessageAction(message, MESSAGE_ACTIONS.sidecoveBookmarksChanged)) return;
     scheduleBookmarkRefresh();
 });
 

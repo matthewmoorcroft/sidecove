@@ -1,3 +1,4 @@
+import { MESSAGE_ACTIONS, MESSAGE_COMMANDS, isMessageAction, isMessageCommand } from '../shared/messages.js';
 /**
  * DOMManager - Sidebar DOM manipulation and UI component management
  *
@@ -433,7 +434,10 @@ export function setupQuickPinListener(
     activatePinnedTabByURL
 ) {
     chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
-        if (request.command === 'quickPinToggle' || request.command === 'toggleSpacePin') {
+        if (
+            isMessageCommand(request, MESSAGE_COMMANDS.quickPinToggle) ||
+            isMessageCommand(request, MESSAGE_COMMANDS.toggleSpacePin)
+        ) {
             Logger.log(`[QuickPin] Received command: ${request.command}`, { request });
             chrome.storage.local.get('spaces', function (result) {
                 const spaces = result.spaces || [];
@@ -483,7 +487,7 @@ export function setupQuickPinListener(
                     });
                 }
             });
-        } else if (request.command === 'copyCurrentUrl') {
+        } else if (isMessageCommand(request, MESSAGE_COMMANDS.copyCurrentUrl)) {
             // SIDEBAR FALLBACK: Handle URL copy when sidebar is focused
             Logger.log(`[URLCopy] Sidebar fallback - copying URL: ${request.url}`);
 
@@ -505,13 +509,13 @@ export function setupQuickPinListener(
                 sendResponse({ success: false, error: 'Clipboard API not available' });
             }
             return true; // Indicate async response
-        } else if (request.action === 'urlCopySuccess') {
+        } else if (isMessageAction(request, MESSAGE_ACTIONS.urlCopySuccess)) {
             // Show toast when the background copies the URL through its offscreen document
             Logger.log('[URLCopy] Received success message from background script');
             showUrlCopyToast();
             sendResponse({ success: true });
             return false; // Synchronous response
-        } else if (request.action === 'activatePinnedTab') {
+        } else if (isMessageAction(request, MESSAGE_ACTIONS.activatePinnedTab)) {
             Logger.log('[Sidebar] Activating pinned tab:', request);
 
             // Switch to the space if needed

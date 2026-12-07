@@ -19,6 +19,14 @@ import { enqueueBookmarkOperation } from './bookmark-writer.js';
 import { registerSavedFavorites } from './saved-favorites.js';
 import { registerClosedWindowReopen } from './closed-window-reopen.js';
 import { registerTabRecords } from './tab-records.js';
+import {
+    MESSAGE_ACTIONS,
+    MESSAGE_COMMANDS,
+    MESSAGE_TYPES,
+    isMessageAction,
+    isMessageCommand,
+    isMessageType
+} from '../shared/messages.js';
 
 registerBookmarkListeners();
 
@@ -29,7 +37,7 @@ const tabRecords = registerTabRecords({ spaceStore });
 registerSavedFavorites({ chrome, spaceStore });
 registerClosedWindowReopen({ spaceStore });
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type !== 'spaceStore') return;
+    if (!isMessageType(message, MESSAGE_TYPES.spaceStore)) return;
     spaceStore.dispatch(message).then(
         spaces => sendResponse({ success: true, spaces }),
         error => sendResponse({ success: false, error: error.message })
@@ -38,7 +46,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type !== 'bookmarkOrder') return;
+    if (!isMessageType(message, MESSAGE_TYPES.bookmarkOrder)) return;
     enqueueBookmarkOperation(message.operation).then(
         result => sendResponse({ success: true, ...result }),
         error =>
@@ -106,8 +114,8 @@ chrome.runtime.onInstalled.addListener(openOnboardingIfDue);
 // against the asynchronous space-store handler on Chrome versions with Promise replies.
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     // Forward the pin toggle command to the sidebar
-    if (request.command === 'toggleSpacePin') {
-        chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: request.tabId });
+    if (isMessageCommand(request, MESSAGE_COMMANDS.toggleSpacePin)) {
+        chrome.runtime.sendMessage({ command: MESSAGE_COMMANDS.toggleSpacePin.name, tabId: request.tabId });
     }
 });
 
@@ -136,7 +144,7 @@ async function stepTabInSpace(direction) {
 // Pages of the extension can ask for the same step as the shortcuts; the end-to-end tests
 // use it because Chrome offers no way to press an extension shortcut.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.command !== 'stepTabInSpace') return;
+    if (!isMessageCommand(message, MESSAGE_COMMANDS.stepTabInSpace)) return;
     stepTabInSpace(message.direction === 'prev' ? 'prev' : 'next').then(
         () => sendResponse({ success: true }),
         error => sendResponse({ success: false, error: error.message })
@@ -198,20 +206,20 @@ chrome.tabs.onRemoved.addListener(tabId => tabRecords.change({ op: 'forget', tab
 
 // Optional: Listen for messages from options page to immediately update alarm
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.action === 'updateAutoArchiveSettings') {
+    if (isMessageAction(message, MESSAGE_ACTIONS.updateAutoArchiveSettings)) {
         Logger.log('Received message to update auto-archive settings.');
         setupAutoArchiveAlarm();
         sendResponse({ success: true });
         return false; // Synchronous response
-    } else if (message.action === 'workerVersion') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.workerVersion)) {
         // Lets the update test tell the new worker from an old one Chrome kept running.
         sendResponse({ version: chrome.runtime.getManifest().version });
         return false; // Synchronous response
-    } else if (message.action === 'openNewTab') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.openNewTab)) {
         chrome.tabs.create({ url: message.url });
         sendResponse({ success: true });
         return false; // Synchronous response
-    } else if (message.action === 'switchToTab') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.switchToTab)) {
         return handleAsyncMessage(
             async () => {
                 await chrome.tabs.update(message.tabId, { active: true });
@@ -221,7 +229,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse,
             'switching to tab'
         );
-    } else if (message.action === 'searchTabs') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.searchTabs)) {
         return handleAsyncMessage(
             async () => {
                 const tabs = await chrome.tabs.query({});
@@ -236,7 +244,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse,
             'searching tabs'
         );
-    } else if (message.action === 'getRecentTabs') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.getRecentTabs)) {
         return handleAsyncMessage(
             async () => {
                 const tabs = await chrome.tabs.query({});
@@ -254,7 +262,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse,
             'getting recent tabs'
         );
-    } else if (message.action === 'searchBookmarks') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.searchBookmarks)) {
         return handleAsyncMessage(
             async () => {
                 const bookmarks = await chrome.bookmarks.search(message.query);
@@ -263,7 +271,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse,
             'searching bookmarks'
         );
-    } else if (message.action === 'activatePinnedTab') {
+    } else if (isMessageAction(message, MESSAGE_ACTIONS.activatePinnedTab)) {
         // The original runtime message is already delivered to every extension
         // context, including the sidebar. A second send can duplicate activation.
         sendResponse({ success: true });

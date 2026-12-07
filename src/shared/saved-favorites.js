@@ -1,3 +1,4 @@
+import { MESSAGE_TYPES } from './messages.js';
 // Saved favorites: with "Show tabs and favorites from all windows" on, the top-bar favorites are
 // one saved list shown in every window, like a space's pinned tabs. A favorite needs no open tab;
 // where a window has no pinned tab for it, it shows dimmed there and opens when picked. The
@@ -15,7 +16,7 @@ export const ALL_WINDOWS_SETTING = 'showTabsFromAllWindows';
 export const SAVED_FAVORITES_KEY = 'savedFavorites';
 export const FAVORITE_TABS_KEY = 'favoriteTabs';
 export const FAVORITE_RESTORE_KEY = 'favoriteRestore';
-export const SAVED_FAVORITES_MESSAGE = 'savedFavorites';
+export const SAVED_FAVORITES_MESSAGE = MESSAGE_TYPES.savedFavorites.name;
 
 const RESTORE_LIMIT = 100;
 

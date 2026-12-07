@@ -1,8 +1,9 @@
 import { Logger } from './logger.js';
+import { MESSAGE_TYPES } from './messages.js';
 
 // Archived tabs are stored here; the key is a stored contract.
 export const ARCHIVED_TABS_KEY = 'archivedTabs';
-export const ARCHIVE_MESSAGE = 'archive';
+export const ARCHIVE_MESSAGE = MESSAGE_TYPES.archive.name;
 
 // The service worker is the only writer of the archive (background/archive-writer.js). Panels
 // read it from storage and ask the worker for every change.
