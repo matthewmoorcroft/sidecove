@@ -70,6 +70,16 @@ const LocalStorage = {
             }
         });
     },
+    // Puts a removed entry back under the folder made again for it, so the space keeps its id,
+    // colour and icon (Undo after Delete Space).
+    restoreSpaceRegistryEntry: async function (bookmarkFolderId, entry) {
+        if (!bookmarkFolderId || !entry) return;
+        return this._serializeRegistryOp(async () => {
+            const registry = await this.getSpaceRegistry();
+            registry[bookmarkFolderId] = { ...entry, bookmarkFolderId };
+            await this.saveSpaceRegistry(registry);
+        });
+    },
     // Update a registry entry's mutable attributes (name/color/shade/order/icon/import source) so the durable record
     // tracks the user's renames/recolors. No-op if the entry doesn't exist yet.
     updateSpaceRegistryEntry: async function (bookmarkFolderId, attrs = {}) {

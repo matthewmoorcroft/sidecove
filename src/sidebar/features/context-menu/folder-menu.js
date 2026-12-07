@@ -2,6 +2,7 @@ import { Logger } from '../../../shared/logger.js';
 import { showMenu } from '../../dom-manager.js';
 import { findFolderSwap, folderMenuEntries, folderMoveEntries, folderRenameEntries } from './folder-menu-entries.js';
 import { liveFolder } from './live-target.js';
+import { keepFolder, remakeFolder } from '../delete-undo/bookmark-tree-undo.js';
 
 // The right-click menu of a folder in a space. It goes through showMenu like every other menu, so
 // it replaces any open popup, stays inside the panel and closes by the same rule. It is built
@@ -65,12 +66,21 @@ const whenShown = (folderElement, action) => () => {
 };
 
 // Delete Folder: after a confirm, the bookmark folder and everything in it go, with the stored
-// icons of it and of the folders inside it. `deps` carries chrome, confirm, removeFolderIcons,
-// editorSessions, disposeEditorsInElement, updateFolderPlaceholder and
-// updatePinnedSectionPlaceholders.
+// icons of it and of the folders inside it, and a toast offers Undo, which makes it all again in
+// its place. `deps` carries chrome, confirm, removeFolderIcons, editorSessions,
+// disposeEditorsInElement, updateFolderPlaceholder, updatePinnedSectionPlaceholders, and for the
+// Undo showUndoToast, getLinks and setLink (favorite links) and alert.
 export async function deleteFolder(folderElement, folderId, deps) {
     if (!deps.confirm('Are you sure you want to delete this folder and all its contents?')) return;
-    if (folderId) await deps.chrome.bookmarks.removeTree(folderId);
+    if (folderId) {
+        const kept = await keepFolder(deps.chrome, folderId).catch(error => {
+            Logger.warn('Could not keep the folder for Undo:', error);
+            return null;
+        });
+        const links = kept ? await deps.getLinks() : {};
+        await deps.chrome.bookmarks.removeTree(folderId);
+        if (kept) offerUndo(kept, links, deps);
+    }
     const removedIds = [folderElement, ...folderElement.querySelectorAll('.folder')].map(
         element => element.dataset.bookmarkId
     );
@@ -83,4 +93,16 @@ export async function deleteFolder(folderElement, folderId, deps) {
     folderElement.remove();
     if (parentFolder) deps.updateFolderPlaceholder(parentFolder);
     deps.updatePinnedSectionPlaceholders();
+}
+
+function offerUndo(kept, links, deps) {
+    const name = kept.tree.title || 'Untitled';
+    deps.showUndoToast(`Deleted folder "${name}".`, async () => {
+        try {
+            await remakeFolder(deps.chrome, kept, { links, setLink: deps.setLink });
+        } catch (error) {
+            Logger.error('Could not bring the folder back:', error);
+            deps.alert(`Could not bring back "${name}": ${error.message}`);
+        }
+    });
 }

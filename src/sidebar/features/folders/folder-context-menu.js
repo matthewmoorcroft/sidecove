@@ -28,7 +28,11 @@ export function setupFolderContextMenu(folderElement, space, d) {
                     editorSessions: d.editorSessions,
                     disposeEditorsInElement: d.disposeEditorsInElement,
                     updateFolderPlaceholder: d.updateFolderPlaceholder,
-                    updatePinnedSectionPlaceholders: d.updatePinnedSectionPlaceholders
+                    updatePinnedSectionPlaceholders: d.updatePinnedSectionPlaceholders,
+                    showUndoToast: d.showUndoToast,
+                    getLinks: d.getLinks,
+                    setLink: d.setLink,
+                    alert: message => alert(message)
                 })
         })
     );

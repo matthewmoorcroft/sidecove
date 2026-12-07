@@ -18,6 +18,7 @@ import { liveRow } from './features/context-menu/live-target.js';
 import { cloneFolderElement, wireFolder, wireFolderRename } from './features/folders/folder-element.js';
 import { setupFolderContextMenu as setupFolderMenu } from './features/folders/folder-context-menu.js';
 import { setupQuickPinListener } from './features/quick-pin/quick-pin-listener.js';
+import { deleteSpace as deleteSpaceWithUndo } from './features/delete-undo/delete-space.js';
 import { menus, popups, watchPopups } from './features/popups/panel-popups.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
@@ -4370,42 +4371,26 @@ const processingTabMoves = new Set();
 // Chrome-pinned tabs being unpinned straight into a chosen space.
 const tabsMovingToChosenSpace = new Set();
 
-async function deleteSpace(spaceId) {
-    Logger.log('Deleting space:', spaceId);
-    const space = spaces.find(s => s.id === spaceId);
-    if (space) {
-        editorSessions.dispose('folder-pending', spaceId);
-        editorSessions.dispose('space', spaceId);
-        const folderToDelete = await getSpaceBookmarkFolder(space);
-        await chrome.bookmarks.removeTree(folderToDelete.id);
-        await LocalStorage.removeSpaceRegistryEntry(folderToDelete.id);
-        // Close live tabs owned by the deleted space.
-        const { perSpacePinnedFavorites = false } = await chrome.storage.sync.get('perSpacePinnedFavorites');
-        const ownedTabs = (await chrome.tabs.query({})).filter(
-            t => spaceForActivation(spaces, t.id, perSpacePinnedFavorites)?.id === spaceId
-        );
-
-        // Remove space from array
-        spaces = spaces.filter(s => s.id !== spaceId);
-        await saveSpaces();
-        if (ownedTabs.length) await chrome.tabs.remove(ownedTabs.map(t => t.id));
-
-        // Remove space element from DOM
-        const spaceElement = document.querySelector(`[data-space-id="${spaceId}"]`);
-        if (spaceElement) {
-            disposeEditorsInElement(spaceElement);
-            spaceElement.remove();
-        }
-
-        // If this was the active space, switch to another space
-        if (activeSpaceId === spaceId && spaces.length > 0) {
-            await setActiveSpace(spaces[0].id);
-        }
-
-        // Save changes
-        saveSpaces();
-        await updateSpaceSwitcher();
-    }
+function deleteSpace(spaceId) {
+    return deleteSpaceWithUndo(spaceId, {
+        spaces: () => spaces,
+        setSpaces: next => (spaces = next),
+        editorSessions,
+        getSpaceBookmarkFolder,
+        saveSpaces,
+        disposeEditorsInElement,
+        activeSpaceId: () => activeSpaceId,
+        setActiveSpace,
+        updateSpaceSwitcher,
+        showUndoToast,
+        adoptStoredSpaces,
+        // The switcher's button carries the same data-space-id, so look for the space itself.
+        drawSpace: space => document.querySelector(`.space[data-space-id="${space.id}"]`) || createSpaceElement(space),
+        fetchSpaces: () => spaceRequest('get'),
+        invertTabOrder: () => Utils.getInvertTabOrder(),
+        windowId: currentWindow.id,
+        assignTab: (tabId, spaceId) => spaceRequest('assign', { tabId, spaceId })
+    });
 }
 
 ////////////////////////////////////////////////////////////////
@@ -4613,6 +4598,9 @@ function setupFolderContextMenu(folderElement, space) {
         editorSessions,
         disposeEditorsInElement,
         updateFolderPlaceholder,
-        updatePinnedSectionPlaceholders
+        updatePinnedSectionPlaceholders,
+        showUndoToast,
+        getLinks: () => Utils.getPinnedTabStates(),
+        setLink: (tabId, link) => Utils.setPinnedTabState(tabId, link)
     });
 }
