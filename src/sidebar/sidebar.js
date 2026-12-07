@@ -14,11 +14,11 @@ import { setupNavButtons } from './features/nav-buttons/nav-buttons.js';
 import { markOtherWindowRow } from './features/all-windows/other-window-mark.js';
 import { createOpenHere } from './features/all-windows/open-here.js';
 import { moveToSpaceEntries } from './features/context-menu/space-menu-entries.js';
-import { deleteFolder, showFolderMenu } from './features/context-menu/folder-menu.js';
-import { liveFolder, liveRow } from './features/context-menu/live-target.js';
+import { liveRow } from './features/context-menu/live-target.js';
+import { cloneFolderElement, wireFolder, wireFolderRename } from './features/folders/folder-element.js';
+import { setupFolderContextMenu as setupFolderMenu } from './features/folders/folder-context-menu.js';
+import { setupQuickPinListener } from './features/quick-pin/quick-pin-listener.js';
 import { menus, popups, watchPopups } from './features/popups/panel-popups.js';
-import { followFolderMove } from './features/folder-move/follow-folder.js';
-import { toggleOnHeaderClick } from './features/folder-toggle/header-click.js';
 import { otherWindowMenuActions, otherWindowMenuEntries } from './features/all-windows/other-window-menu.js';
 import {
     getSpaceBookmarkById,
@@ -108,7 +108,6 @@ import {
     activateTabInDOM,
     activateSpaceInDOM,
     showArchivedTabsPopup,
-    setupQuickPinListener,
     getDragAfterElement,
     getSpaceElement,
     getContainers,
@@ -493,7 +492,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         moveTabToSpace,
         moveTabToPinned,
         moveTabToTemp,
-        activeSpaceId,
+        () => activeSpaceId,
         setActiveSpace,
         activatePinnedTabByURL
     );
@@ -2505,6 +2504,14 @@ function setupPlaceholderDragAndDrop(placeholderContainer, pinnedContainer) {
     });
 }
 
+// What every folder row is wired with (features/folders/folder-element.js).
+const folderWiring = {
+    setupContextMenu: (folderElement, space) => setupFolderContextMenu(folderElement, space),
+    setupDragHandlers: folderElement => setupFolderDragHandlers(folderElement),
+    setCollapsed: (folderElement, collapsed) => setFolderCollapsed(folderElement, collapsed),
+    collapsedFolderShownTabs
+};
+
 async function createNewFolder(spaceElement, parentFolderElement = null) {
     // The new folder goes into Favorites; a collapsed section would hide it and its name field.
     if (spaceElement.querySelector('.pinned-tabs.collapsed'))
@@ -2518,15 +2525,8 @@ async function createNewFolder(spaceElement, parentFolderElement = null) {
         ? parentFolderElement.querySelector(':scope > .folder-content')
         : spaceElement.querySelector('[data-tab-type="pinned"]');
     if (parentFolderElement) openFolder(parentFolderElement);
-    const folderTemplate = document.getElementById('folderTemplate');
-    const newFolder = folderTemplate.content.cloneNode(true);
-    const folderElement = newFolder.querySelector('.folder');
-    const folderHeader = folderElement.querySelector('.folder-header');
-    const folderTitle = folderElement.querySelector('.folder-title');
-    const folderNameInput = folderElement.querySelector('.folder-name');
-    const folderIcon = folderElement.querySelector('.folder-icon');
-    const folderToggle = folderElement.querySelector('.folder-toggle');
-    const folderContent = folderElement.querySelector('.folder-content');
+    const parts = cloneFolderElement();
+    const { folderElement, title: folderTitle, nameInput: folderNameInput } = parts;
 
     // Save the initial expanded state once the bookmark ID is assigned.
     setFolderCollapsed(folderElement, false, false);
@@ -2535,12 +2535,7 @@ async function createNewFolder(spaceElement, parentFolderElement = null) {
     folderNameInput.style.display = 'inline-block';
     folderTitle.style.display = 'none';
 
-    setupFolderDragHandlers(folderElement);
-    toggleOnHeaderClick(folderHeader, folderNameInput, () => {
-        // Clear the tracked shown tabs when user manually toggles the folder (Arc behavior).
-        collapsedFolderShownTabs.delete(folderElement);
-        setFolderCollapsed(folderElement, !folderElement.classList.contains('collapsed'));
-    });
+    wireFolder(parts, space, folderWiring);
 
     // Keep the created folder's identity when this editor is used again.
     // Serialize Enter and blur so they cannot create two bookmark folders.
@@ -2562,65 +2557,22 @@ async function createNewFolder(spaceElement, parentFolderElement = null) {
     }
     editorSessions.setOwner(folderEditSession, 'folder', createdFolderId);
     let savedFolderName = 'Untitled';
-
-    // Add double-click functionality for folder name editing (for new folders)
-    folderHeader.addEventListener('dblclick', e => {
-        // Prevent dblclick on folder toggle button from triggering rename
-        if (e.target === folderToggle) return;
-
-        folderTitle.style.display = 'none';
-        folderNameInput.style.display = 'inline-block';
-        folderNameInput.readOnly = false;
-        folderNameInput.disabled = false;
-        if (!folderEditSession) folderEditSession = editorSessions.begin('folder', createdFolderId);
-        folderNameInput.select();
-        folderNameInput.focus();
-    });
-
-    const saveOrCancelNewFolderEdit = async save => {
-        const session = folderEditSession;
-        if (!session) return;
-        const newName = folderNameInput.value.trim();
-        try {
-            await editorSessions.complete(session, async () => {
-                if (save && newName && newName !== savedFolderName) {
-                    await chrome.bookmarks.update(createdFolderId, { title: newName });
-                    savedFolderName = newName;
-                }
-                folderNameInput.value = savedFolderName;
-                folderNameInput.style.display = 'none';
-                folderTitle.textContent = savedFolderName;
-                folderTitle.style.display = 'inline';
-            });
-        } catch (error) {
-            folderNameInput.value = savedFolderName;
-            folderTitle.textContent = savedFolderName;
-            folderNameInput.style.display = 'none';
-            folderTitle.style.display = 'inline';
-            alert(error.message);
-        } finally {
-            if (folderEditSession === session) folderEditSession = null;
-        }
-    };
-
-    folderNameInput.addEventListener('blur', () => saveOrCancelNewFolderEdit(true));
-    folderNameInput.addEventListener('keydown', async e => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            await saveOrCancelNewFolderEdit(true);
-            folderNameInput.blur();
-        } else if (e.key === 'Escape') {
-            await saveOrCancelNewFolderEdit(false);
-            folderNameInput.blur();
-        }
+    wireFolderRename(parts, {
+        session: folderEditSession,
+        begin: () => editorSessions.begin('folder', createdFolderId),
+        savedName: () => savedFolderName,
+        save: async newName => {
+            await chrome.bookmarks.update(createdFolderId, { title: newName });
+            savedFolderName = newName;
+        },
+        lockWhenDone: false,
+        showSavedOnError: true,
+        editorSessions
     });
 
     // Add the new folder to the pinned container
     pinnedContainer.appendChild(folderElement);
     if (parentFolderElement) updateFolderPlaceholder(parentFolderElement);
-
-    // Set up context menu for the new folder
-    setupFolderContextMenu(folderElement, space);
 
     // Ensure new empty folder shows placeholder
     updateFolderPlaceholder(folderElement);
@@ -2688,78 +2640,20 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
                 for (const item of bookmarks) {
                     if (!item.url) {
                         // This is a folder
-                        const folderTemplate = document.getElementById('folderTemplate');
-                        const newFolder = folderTemplate.content.cloneNode(true);
-                        const folderElement = newFolder.querySelector('.folder');
+                        const parts = cloneFolderElement();
+                        const { folderElement, title: folderTitle, nameInput: folderNameInput } = parts;
                         folderElement.dataset.bookmarkId = item.id;
-                        const folderHeader = folderElement.querySelector('.folder-header');
-                        const folderIcon = folderElement.querySelector('.folder-icon');
-                        const folderTitle = folderElement.querySelector('.folder-title');
-                        const folderNameInput = folderElement.querySelector('.folder-name');
-                        const folderContent = folderElement.querySelector('.folder-content');
-                        const folderToggle = folderElement.querySelector('.folder-toggle');
-                        const placeHolderElement = folderElement.querySelector('.tab-placeholder');
-                        let folderEditSession = null;
-                        // Set up folder toggle functionality
-                        // Add context menu for folder
-                        setupFolderContextMenu(folderElement, space);
-                        setupFolderDragHandlers(folderElement);
-
-                        toggleOnHeaderClick(folderHeader, folderNameInput, () => {
-                            // Clear the tracked shown tabs when user manually toggles the folder (Arc behavior).
-                            collapsedFolderShownTabs.delete(folderElement);
-                            setFolderCollapsed(folderElement, !folderElement.classList.contains('collapsed'));
-                        });
-
-                        // Add double-click functionality for folder name editing
-                        folderHeader.addEventListener('dblclick', e => {
-                            // Prevent dblclick on folder toggle button from triggering rename
-                            if (e.target === folderToggle) return;
-
-                            folderTitle.style.display = 'none';
-                            folderNameInput.style.display = 'inline-block';
-                            folderNameInput.readOnly = false;
-                            folderNameInput.disabled = false;
-                            if (!folderEditSession) folderEditSession = editorSessions.begin('folder', item.id);
-                            folderNameInput.select();
-                            folderNameInput.focus();
-                        });
-
-                        const saveOrCancelFolderEdit = async save => {
-                            const session = folderEditSession;
-                            if (!session) return;
-                            const newName = folderNameInput.value.trim();
-                            try {
-                                await editorSessions.complete(session, async () => {
-                                    if (save && newName && newName !== item.title) {
-                                        await chrome.bookmarks.update(item.id, { title: newName });
-                                        item.title = newName;
-                                    }
-                                    folderNameInput.value = item.title;
-                                    folderNameInput.readOnly = true;
-                                    folderNameInput.disabled = true;
-                                    folderNameInput.style.display = 'none';
-                                    folderTitle.textContent = item.title;
-                                    folderTitle.style.display = 'inline';
-                                });
-                            } catch (error) {
-                                Logger.error('Error updating folder name:', error);
-                                alert(error.message);
-                            } finally {
-                                if (folderEditSession === session) folderEditSession = null;
-                            }
-                        };
-
-                        folderNameInput.addEventListener('blur', () => saveOrCancelFolderEdit(true));
-                        folderNameInput.addEventListener('keydown', async e => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                await saveOrCancelFolderEdit(true);
-                                folderNameInput.blur();
-                            } else if (e.key === 'Escape') {
-                                await saveOrCancelFolderEdit(false);
-                                folderNameInput.blur();
-                            }
+                        wireFolder(parts, space, folderWiring);
+                        wireFolderRename(parts, {
+                            begin: () => editorSessions.begin('folder', item.id),
+                            savedName: () => item.title,
+                            save: async newName => {
+                                await chrome.bookmarks.update(item.id, { title: newName });
+                                item.title = newName;
+                            },
+                            lockWhenDone: true,
+                            showSavedOnError: false,
+                            editorSessions
                         });
 
                         folderNameInput.value = item.title;
@@ -4705,31 +4599,20 @@ async function getTabsBoundToBookmark(space, bookmarkId) {
     );
 }
 
-// A folder's right-click menu; rows and folders inside it answer their own right-clicks.
 function setupFolderContextMenu(folderElement, space) {
-    menus.register(folderElement, (event, isCurrent) =>
-        showFolderMenu(folderElement, event.clientX, event.clientY, isCurrent, {
-            chrome,
-            spaces,
-            space,
-            getSpaceBookmarkFolder,
-            canCreateFolder,
-            createNewFolder,
-            showFolderIconPicker,
-            moveToSpace: followFolderMove({
-                move: spaceId => moveItemsToSpace([describeItem(liveFolder(folderElement) ?? folderElement)], spaceId),
-                switchTo: openSpace
-            }),
-            deleteFolder: (element, folderId) =>
-                deleteFolder(element, folderId, {
-                    chrome,
-                    confirm: message => confirm(message),
-                    removeFolderIcons,
-                    editorSessions,
-                    disposeEditorsInElement,
-                    updateFolderPlaceholder,
-                    updatePinnedSectionPlaceholders
-                })
-        })
-    );
+    setupFolderMenu(folderElement, space, {
+        spaces: () => spaces,
+        getSpaceBookmarkFolder,
+        canCreateFolder,
+        createNewFolder,
+        showFolderIconPicker,
+        moveItemsToSpace,
+        describeItem,
+        openSpace,
+        removeFolderIcons,
+        editorSessions,
+        disposeEditorsInElement,
+        updateFolderPlaceholder,
+        updatePinnedSectionPlaceholders
+    });
 }

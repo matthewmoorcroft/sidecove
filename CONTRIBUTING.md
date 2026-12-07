@@ -34,6 +34,7 @@ To try a build, open `chrome://extensions/`, turn on **Developer mode**, click *
 
 - `npm run lint`: ESLint. It also enforces the folder boundaries in AGENTS.md: a context imports only its own folder and `src/shared/`. CI fails on errors. The files that had warnings when linting was added keep them as warnings, listed in `eslint.config.js`, to tidy when you next touch them; anywhere else they are errors.
 - Lint also checks the tests: a test must call `expect`, `assert` or a `waitFor...` that throws (directly or through a function in the same file), and must fail rather than log a warning when what it tests does not happen (`scripts/lint-require-assertion.js`).
+- `npm run check:file-growth`: fails if your branch adds lines to a file in `src/` that already had more than 400 (compared with `origin/main`); split the part you change out by feature instead. CI runs it on every pull request.
 - `npm run format`: Prettier for JavaScript and CSS (`npm run format:check` is what CI runs). Page markup, JSON, Markdown and YAML are formatted by hand.
 - One commit reformatted the whole codebase. To keep `git blame` useful, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
