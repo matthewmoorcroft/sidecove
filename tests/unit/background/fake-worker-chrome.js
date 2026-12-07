@@ -6,12 +6,29 @@
 
 const IGNORED = new Set(['then', 'toJSON']);
 
+// The Sidecove module that added a listener, from the call's stack: `background/recent-tab.js`.
+function registeringModule() {
+    const frame = new Error().stack.split('\n').find(line => /\/src\/(background|shared)\//.test(line));
+    return frame?.match(/\/src\/((?:background|shared)\/[\w.-]+\.js)/)?.[1] ?? null;
+}
+
 function makeEvent() {
     const listeners = [];
+    // Who added each listener, in the order they were added.
+    const origins = [];
     return {
         listeners,
-        addListener: fn => listeners.push(fn),
-        removeListener: fn => listeners.splice(listeners.indexOf(fn) >>> 0, 1),
+        origins,
+        addListener: fn => {
+            listeners.push(fn);
+            origins.push(registeringModule());
+        },
+        removeListener: fn => {
+            const index = listeners.indexOf(fn);
+            if (index < 0) return;
+            listeners.splice(index, 1);
+            origins.splice(index, 1);
+        },
         hasListener: fn => listeners.includes(fn),
         // Calls every listener and returns what each returned (a message listener's claim).
         emit: (...args) => listeners.map(fn => fn(...args))
