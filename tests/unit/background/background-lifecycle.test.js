@@ -202,8 +202,8 @@ test('tab swap inventory: which saved records follow a tab Chrome swaps for anot
 });
 
 // With the side panel open, the panel files an unpinned tab under the space it shows
-// (sidebar.js). With no panel, only the worker hears the unpin; this pins what it does.
-test('unpinning a top-bar favorite with no panel open sends it back to the space it was pinned from', async () => {
+// (sidebar.js). With no panel, only the worker hears the unpin, and it files it the same way.
+test('unpinning a top-bar favorite with no panel open files it in the space shown in its window', async () => {
     const worker = await startWorker({
         tabs: [
             tab(1, 'https://shared.test/', { index: 0, pinned: true }),
@@ -225,13 +225,35 @@ test('unpinning a top-bar favorite with no panel open sends it back to the space
     await settle();
 
     const [a, b] = await spacesOf(worker);
-    assert.deepEqual([a.id, a.temporaryTabs, a.pinnedTabs], ['a', [2], []]);
-    assert.deepEqual([b.id, b.temporaryTabs, b.pinnedTabs], ['b', [1], []]);
+    assert.deepEqual([a.id, a.temporaryTabs, a.pinnedTabs], ['a', [2, 1], []]);
+    assert.deepEqual([b.id, b.temporaryTabs, b.pinnedTabs], ['b', [], []]);
+});
+
+test('a tab pinned in Chrome stays in its space, and with no space shown in its window an unpin keeps it there', async () => {
+    const worker = await startWorker({
+        tabs: [tab(1, 'https://own.test/', { index: 0 }), tab(2, 'https://other.test/', { index: 1, active: true })],
+        local: {
+            spaceModelVersion: 2,
+            spaces: [space('a', { temporaryTabs: [2] }), space('b', { temporaryTabs: [1] })]
+        },
+        session: { spaceSession: true },
+        bookmarks: [ROOT, folder('folder-a', 'a', 0), folder('folder-b', 'b', 1)]
+    });
+    const pinned = worker.tabs.find(t => t.id === 1);
+    pinned.pinned = true;
+    worker.chrome.tabs.onUpdated.emit(1, { pinned: true }, structuredClone(pinned));
+    await settle();
+    assert.deepEqual((await spacesOf(worker))[1].pinnedTabs, [1]);
+    pinned.pinned = false;
+    worker.chrome.tabs.onUpdated.emit(1, { pinned: false }, structuredClone(pinned));
+    await settle();
+    const [a, b] = await spacesOf(worker);
+    assert.deepEqual([a.temporaryTabs, b.temporaryTabs, b.pinnedTabs], [[2], [1], []]);
 });
 
 // Chrome installs an update while the browser runs (once the worker is idle). It clears session
-// storage, but every tab keeps its id. The store cannot tell this from a browser restart, so it
-// empties the lists and files the tabs again from the saved records (space-store.js).
+// storage, but every tab keeps its id, so the store keeps each tab where it was saved
+// (restore-records.js sameSessionAs).
 test('an update with empty session storage brings each tab back in its space and section, with its name and favorite link', async () => {
     const record = (tabId, spaceId, section, order, url, extra = {}) => ({
         tabId,
