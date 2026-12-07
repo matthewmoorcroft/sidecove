@@ -498,7 +498,7 @@ test(
     SLOW
 );
 
-test.each(['options.html', 'installation-onboarding.html', 'tutorial-practice.html'])(
+test.each(['options.html', 'installation-onboarding.html', 'whats-new.html', 'tutorial-practice.html'])(
     '%s is readable with the system in dark mode',
     async file => {
         const other = await browser.newPage();

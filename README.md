@@ -34,7 +34,7 @@ Sidecove is an independent project, not affiliated with or endorsed by The Brows
 - Auto-archive for idle tabs, and "↓ Clear" (on the divider above New Tab) with Undo
 - **Import from Arc**: bring your Arc spaces, pinned tabs and folders across from Arc's own sidebar file, read in your browser and sent nowhere (see [Import from Arc](#import-from-arc))
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+After an update, if you have already finished the setup guide, Sidecove opens a short **What's new** page for the new version instead of the guide: what changed, any new keyboard shortcuts with a button to set them, and a link to replay the guide. It opens once per version, also across your synced devices, and not at all for a release with nothing you would notice. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Install
 

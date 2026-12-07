@@ -1,0 +1,48 @@
+/* The "What's new" page uses the setup guide's stylesheet; these rules only lay out its list. */
+.whats-new {
+    max-width: 720px;
+}
+.whats-new-notes {
+    list-style: none;
+    margin: 0 0 32px;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+.whats-new-notes li {
+    background: white;
+    border: 1px solid #e2e3ee;
+    border-radius: 12px;
+    padding: 14px 18px 14px 44px;
+    position: relative;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #30282c;
+}
+.whats-new-notes li::before {
+    content: '';
+    position: absolute;
+    left: 18px;
+    top: 21px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #a05e65;
+}
+.whats-new-replay {
+    text-align: center;
+}
+.whats-new-replay .secondary {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+.whats-new-shortcuts {
+    margin: 0 0 32px;
+}
+.whats-new-shortcuts h2 {
+    text-align: center;
+}
+.whats-new-shortcuts .shortcut-card .secondary {
+    margin-top: 12px;
+}

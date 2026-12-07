@@ -24,13 +24,14 @@ async function openAndRecord(path) {
     return { page, requests, fonts };
 }
 
-test.each(['sidebar.html', 'options.html', 'installation-onboarding.html'])(
+test.each(['sidebar.html', 'options.html', 'installation-onboarding.html', 'whats-new.html'])(
     '%s makes no network request and renders Varela Round from the extension',
     async path => {
         const { page, requests, fonts } = await openAndRecord(path);
         const remote = requests.filter(url => !url.startsWith('chrome-extension://') && !url.startsWith('data:'));
         expect(remote).toEqual([]);
-        if (path !== 'installation-onboarding.html') expect(fonts).toEqual(expect.arrayContaining(['loaded']));
+        if (!['installation-onboarding.html', 'whats-new.html'].includes(path))
+            expect(fonts).toEqual(expect.arrayContaining(['loaded']));
         await page.close();
     }
 );

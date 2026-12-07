@@ -109,7 +109,7 @@ export async function launchBrowserWithExtension(options = {}) {
 }
 
 /**
- * Close the setup guide tab that installing, updating or reloading Sidecove opens. Sidecove lists
+ * Close the setup guide (or "What's new") tab that installing, updating or reloading Sidecove opens. Sidecove lists
  * its own pages like any other tab, so a stray guide would show in the space under test. The guide
  * opens a moment after the worker starts, so wait briefly for it.
  * @param {Browser} browser - Puppeteer browser instance
@@ -117,11 +117,14 @@ export async function launchBrowserWithExtension(options = {}) {
  * @param {number} waitMs - How long to wait for the guide to open
  */
 export async function closeSetupGuide(browser, extensionId, waitMs = 3000) {
-    const guide = `chrome-extension://${extensionId}/installation-onboarding.html`;
+    // An update for someone who finished setting up opens the "What's new" page instead.
+    const pages = ['installation-onboarding.html', 'whats-new.html'].map(
+        file => `chrome-extension://${extensionId}/${file}`
+    );
     const deadline = Date.now() + waitMs;
     let closedAt = 0;
     for (;;) {
-        const open = (await browser.pages()).filter(page => page.url().startsWith(guide));
+        const open = (await browser.pages()).filter(page => pages.some(url => page.url().startsWith(url)));
         for (const page of open) await page.close();
         if (open.length) closedAt = Date.now();
         // Once a guide has closed, a short quiet spell shows no second one is on its way.

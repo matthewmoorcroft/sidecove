@@ -48,7 +48,7 @@ To try a build, open `chrome://extensions/`, turn on **Developer mode**, click *
 
 1. Fork the repository and create a branch, for example `git checkout -b feature/your-feature-name`.
 2. Keep each pull request to one change. Follow the style of the code around it and add or update tests.
-3. Add a line to `CHANGELOG.md` under `Unreleased`, in plain words. If users will not notice the change, say so in that line.
+3. Add a line to `CHANGELOG.md` under `Unreleased`, in plain words. If users will not notice the change, say so in that line, and start it with **Behind the scenes**. Lead each line with a bold headline: the build lists the headlines of the version's section, except the behind-the-scenes ones, on the What's new page an update opens (`scripts/update-notes.js`). A change that adds a keyboard shortcut also adds `<!-- new-shortcuts: CommandName -->` (the command's name in `manifest.json`) to the section, so that page lists it with a button to set it.
 4. Open the pull request against `main`, describe what changed and why, and link any related issue. CI must pass.
 
 Never add a permission, host permission or content script without saying so in the pull request title: Sidecove's permissions were approved in a security review, and a new one needs another.
