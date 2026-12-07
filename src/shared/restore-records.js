@@ -14,6 +14,25 @@
 
 export const windowCloseRecord = (record, windowId, openWindows) => ({ ...record, windowId, openWindows });
 
+// Session storage is empty both after a browser restart and after Sidecove updates (or reloads)
+// while Chrome runs. Only a restart gives every tab and window a new id, so when each tab the
+// snapshot saved is still open under its id, in its window, on its address, it is the same
+// browser session. A snapshot from a version that saved no windows cannot tell, and counts as a
+// restart, as before.
+export function sameSessionAs(snapshot, liveTabs) {
+    const saved = snapshot.filter(record => record.windowId !== undefined && !record.openWindows);
+    if (!saved.length) return false;
+    const live = new Map(liveTabs.map(tab => [tab.id, tab]));
+    return saved.every(record => {
+        const tab = live.get(record.tabId);
+        return tab && tab.windowId === record.windowId && (tab.url || tab.pendingUrl || '') === record.url;
+    });
+}
+
+// The records still waiting for a tab (a closed window's pages, say): every other record is of a
+// tab that is still open.
+export const stillWaiting = snapshot => snapshot.filter(record => record.windowId === undefined || record.openWindows);
+
 // Window ids start again with a new browser session, so the records become ordinary ones.
 export const forNewSession = records =>
     records.map(record => {

@@ -12,7 +12,15 @@ import { LocalStorage } from './localstorage.js';
 import { sections, ownerOf, updateNativePinSection, spaceForActivation } from './space-membership.js';
 import { hideTabs, showTabs } from './hidden-tabs.js';
 import { importSpaces } from './import-spaces.js';
-import { forNewSession, forSnapshot, noteReopened, noteRestarted, restoreRecordFor } from './restore-records.js';
+import {
+    forNewSession,
+    forSnapshot,
+    noteReopened,
+    noteRestarted,
+    restoreRecordFor,
+    sameSessionAs,
+    stillWaiting
+} from './restore-records.js';
 import { alignSplitsInSpaces } from './split-pair-sync.js';
 import { Logger } from './logger.js';
 import { TAB_LINKS_KEY, TAB_NAMES_KEY, createTabRecordWriter } from './tab-records.js';
@@ -97,7 +105,9 @@ export class SpaceStore {
         // Opener tab -> the links opened from it since the user last switched to it.
         this.linkTails = new LinkTails(session.linkTails);
         this.linkPins = new LinkPins(session.linkPins);
+        let newSession = false;
         if (data.spaceModelVersion !== 2) {
+            newSession = true;
             const idMap = new Map();
             const migrated = [];
             const legacyGroups = this.spaces.length ? await chrome.tabGroups.query({}) : [];
@@ -123,7 +133,14 @@ export class SpaceStore {
                     archivedTabs: data.archivedTabs.map(t => ({ ...t, spaceId: idMap.get(t.spaceId) || t.spaceId }))
                 });
             this.restoreQueue = [];
+        } else if (!session.spaceSession && sameSessionAs(data.spaceTabSnapshot || [], live)) {
+            // Sidecove updated (or reloaded) while Chrome ran: every tab keeps its id, so its
+            // space, section, name and favorite link stay as saved. Only the idle times start
+            // again, as at a restart.
+            this.restoreQueue = stillWaiting(data.spaceTabSnapshot);
+            await this.tabRecords.apply({ op: 'resetActivity' });
         } else if (!session.spaceSession) {
+            newSession = true;
             // Chrome tab IDs are session-local. Never accept an old ID after restart.
             this.restoreQueue = forNewSession(data.spaceTabSnapshot || []);
             this.spaces.forEach(s => {
@@ -150,7 +167,7 @@ export class SpaceStore {
             for (const key of sections) space[key] = (space[key] || []).filter(id => valid.has(id));
         for (const tab of filedAtStart(this, live)) this.track(tab, { created: true });
         // Pair up the split views Chrome restored. A worker restart keeps the order the user chose.
-        if (data.spaceModelVersion !== 2 || !session.spaceSession)
+        if (data.spaceModelVersion !== 2 || newSession)
             alignSplitsInSpaces(this.spaces, live, { shownSpaces: this.active });
         this.initialized = true;
         await this.persist();

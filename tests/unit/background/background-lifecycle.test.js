@@ -349,3 +349,59 @@ test('closing a tab clears its name and idle time and leaves its favorite link t
     assert.deepEqual(worker.local.tabNameOverridesById, {});
     assert.deepEqual(worker.local.pinnedTabStatesById, { 2: { pinnedUrl: 'https://two.test/', bookmarkId: 'b2' } });
 });
+
+// The same page open twice, in two spaces. The user then swapped the two tabs in Chrome's tab
+// strip; a move saves nothing, so the snapshot still has each at its old place.
+const twoSpacesOnePage = ({ ids = [1, 2], windowId = 1 } = {}) => ({
+    tabs: [
+        tab(ids[1], 'https://same.test/', { index: 0, windowId }),
+        tab(ids[0], 'https://same.test/', { index: 1, windowId, active: true })
+    ],
+    local: {
+        spaceModelVersion: 2,
+        spaces: [space('a', { temporaryTabs: [1] }), space('b', { temporaryTabs: [2] })],
+        spaceTabSnapshot: [
+            {
+                tabId: 1,
+                spaceId: 'a',
+                section: 'temporaryTabs',
+                order: 0,
+                url: 'https://same.test/',
+                windowId: 1,
+                index: 0,
+                nameOverride: { name: 'In a', originalDomain: 'same.test' }
+            },
+            {
+                tabId: 2,
+                spaceId: 'b',
+                section: 'temporaryTabs',
+                order: 0,
+                url: 'https://same.test/',
+                windowId: 1,
+                index: 1
+            }
+        ],
+        tabNameOverridesById: { 1: { name: 'In a', originalDomain: 'same.test' } },
+        tabLastActivity: { 1: 1, 2: 2 }
+    },
+    session: {},
+    bookmarks: [ROOT, folder('folder-a', 'a', 0), folder('folder-b', 'b', 1)]
+});
+
+test('an update while Chrome runs keeps every tab in its own space by its id, with its name; idle times start again', async () => {
+    const worker = await startWorker(twoSpacesOnePage());
+    const [a, b] = await spacesOf(worker);
+    // Matched again by address and place, as at a restart, each would take the other's space.
+    assert.deepEqual([a.temporaryTabs, b.temporaryTabs], [[1], [2]]);
+    assert.deepEqual(worker.local.tabNameOverridesById, { 1: { name: 'In a', originalDomain: 'same.test' } });
+    assert.ok(!(1 in worker.local.tabLastActivity) || worker.local.tabLastActivity[1] > 1);
+    assert.ok(!(2 in worker.local.tabLastActivity));
+});
+
+test('after a restart, with new tab and window ids, tabs are matched again by address and place', async () => {
+    const worker = await startWorker(twoSpacesOnePage({ ids: [11, 12], windowId: 5 }));
+    const [a, b] = await spacesOf(worker);
+    // Each tab takes the record of the place it is in now.
+    assert.deepEqual([a.temporaryTabs, b.temporaryTabs], [[12], [11]]);
+    assert.deepEqual(worker.local.tabNameOverridesById, { 12: { name: 'In a', originalDomain: 'same.test' } });
+});
