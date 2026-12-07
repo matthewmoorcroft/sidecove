@@ -1,18 +1,21 @@
 import { UPDATE_NOTES } from '../shared/update-notes.js';
 import { newShortcutRows, suggestedKeyText } from './new-shortcuts.js';
+import { moreText, shortList } from './whats-new-list.js';
 import { openShortcutSettings, shortcutCard } from './shortcut-cards.js';
 
 const $ = id => document.getElementById(id);
 const { notes, shortcuts } = UPDATE_NOTES;
 const manifest = chrome.runtime.getManifest();
 
-$('whats-new-version').textContent = `UPDATED TO VERSION ${manifest.version}`;
-for (const note of notes) {
+$('whats-new-title').textContent = `What's new in ${manifest.version}`;
+const { shown, more } = shortList(notes);
+for (const note of shown) {
     const item = document.createElement('li');
     item.textContent = note;
     $('whats-new-notes').append(item);
 }
-$('whats-new-notes').hidden = !notes.length;
+$('whats-new-more').prepend(moreText(more));
+$('whats-new-summary').hidden = !notes.length;
 $('whats-new-empty').hidden = notes.length > 0 || shortcuts.length > 0;
 
 async function loadShortcuts() {

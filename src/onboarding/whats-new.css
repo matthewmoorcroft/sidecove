@@ -1,33 +1,33 @@
-/* The "What's new" page uses the setup guide's stylesheet; these rules only lay out its list. */
+/* The "What's new" page uses the setup guide's stylesheet; these rules only lay out its own parts. */
 .whats-new {
     max-width: 720px;
 }
-.whats-new-notes {
-    list-style: none;
-    margin: 0 0 32px;
-    padding: 0;
-    display: grid;
-    gap: 10px;
-}
-.whats-new-notes li {
+.whats-new-summary {
     background: white;
     border: 1px solid #e2e3ee;
     border-radius: 12px;
-    padding: 14px 18px 14px 44px;
-    position: relative;
+    padding: 18px 24px;
+    margin: 0 0 32px;
+}
+.whats-new-notes {
+    margin: 0;
+    padding-left: 20px;
+}
+.whats-new-notes li {
     font-size: 15px;
     line-height: 1.5;
     color: #30282c;
+    margin: 4px 0;
 }
-.whats-new-notes li::before {
-    content: '';
-    position: absolute;
-    left: 18px;
-    top: 21px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #a05e65;
+.whats-new-notes li::marker {
+    color: #a05e65;
+}
+.whats-new-more {
+    margin: 12px 0 0;
+}
+.whats-new-more a {
+    color: #804650;
+    text-underline-offset: 3px;
 }
 .whats-new-replay {
     text-align: center;
