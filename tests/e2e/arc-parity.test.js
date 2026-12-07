@@ -661,7 +661,20 @@ describe('multi-select and folders', () => {
         expect(await folderOf(tab)).toBe(folderId);
         const children = await page.evaluate(id => chrome.bookmarks.getChildren(id), folderId);
         expect(children.map(c => c.title)).toEqual(['Merge target', 'merge-tab page']);
+        // The new folder opens for naming after the drop has finished; an Escape sent before that
+        // would leave the name open, and the list waits for it before drawing new tabs.
+        const nameField = `.space.active .folder[data-bookmark-id="${folderId}"] > .folder-header .folder-name`;
+        await page.waitForFunction(
+            selector => document.activeElement === document.querySelector(selector),
+            {},
+            nameField
+        );
         await page.keyboard.press('Escape');
+        await page.waitForFunction(
+            selector => document.activeElement !== document.querySelector(selector),
+            {},
+            nameField
+        );
     });
 
     test('a dragged selection moves together onto a space chip', async () => {
