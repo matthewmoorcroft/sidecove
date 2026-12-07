@@ -22,3 +22,12 @@ test('shared native pins do not switch spaces, while per-space pins and ordinary
     assert.equal(spaceForActivation([space], 1), space);
     assert.equal(spaceForActivation([space], 2), space);
 });
+
+test('a tab unpinned in Chrome joins the tab list of the space shown, and pinning keeps its space', () => {
+    const own = { id: 'own', spaceBookmarks: [], temporaryTabs: [], pinnedTabs: [1] };
+    const shown = { id: 'shown', spaceBookmarks: [], temporaryTabs: [5], pinnedTabs: [] };
+    updateNativePinSection(own, { id: 1, pinned: false }, shown);
+    assert.deepEqual([own.pinnedTabs, own.temporaryTabs, shown.temporaryTabs], [[], [], [5, 1]]);
+    updateNativePinSection(shown, { id: 1, pinned: true }, own);
+    assert.deepEqual([shown.pinnedTabs, shown.temporaryTabs, own.pinnedTabs], [[1], [5], []]);
+});

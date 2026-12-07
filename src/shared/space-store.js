@@ -8,6 +8,7 @@ import { readStoreSettings } from './space-store-settings.js';
 import { installSpaceStoreEvents } from './space-store-events.js';
 import { applySpacePatch } from './space-patch.js';
 import { LocalStorage } from './localstorage.js';
+import { discoverBookmarkSpaces } from './bookmark-space-discovery.js';
 
 import { sections, ownerOf, updateNativePinSection, spaceForActivation } from './space-membership.js';
 import { hideTabs, showTabs } from './hidden-tabs.js';
@@ -174,32 +175,8 @@ export class SpaceStore {
     }
     // Bookmark folders are durable space definitions regardless of Chrome group sync.
     // Run on every worker startup and sidebar read, including version-2 installations.
-    async discoverBookmarkSpaces() {
-        const before = JSON.stringify(this.spaces);
-        const root = await LocalStorage.getOrCreateSidecoveFolder();
-        const folders = (await chrome.bookmarks.getChildren(root.id)).filter(node => !node.url);
-        for (const folder of folders) {
-            let space = this.spaces.find(space => space.bookmarkFolderId === folder.id);
-            if (!space) {
-                // Recover a missing/stale folder association without duplicating the space.
-                space = this.spaces.find(
-                    space => space.name === folder.title && !folders.some(node => node.id === space.bookmarkFolderId)
-                );
-                if (space) space.bookmarkFolderId = folder.id;
-                else {
-                    this.spaces.push(await this.makeSpace(folder.title, 'grey', folder));
-                    continue;
-                }
-            }
-            space.name = folder.title;
-        }
-        // Bookmark folders are durable, so discovery also restores their order in the switcher.
-        const rank = new Map(folders.map((folder, index) => [folder.id, index]));
-        this.spaces.sort(
-            (a, b) =>
-                (rank.get(a.bookmarkFolderId) ?? folders.length) - (rank.get(b.bookmarkFolderId) ?? folders.length)
-        );
-        return before !== JSON.stringify(this.spaces);
+    discoverBookmarkSpaces() {
+        return discoverBookmarkSpaces(this);
     }
     // `created`: Chrome has just created or listed the tab, rather than its address changing.
     track(tab, { created = false } = {}) {
@@ -214,9 +191,14 @@ export class SpaceStore {
             return;
         }
         const existing = ownerOf(this.spaces, tab.id);
-        // Native pins keep their space, but live in the top favicon bar rather than
-        // either list. Unpinning returns them to that same space as ordinary tabs.
-        if (existing && !unpinnedCopyPlaced(this, existing, tab)) updateNativePinSection(existing, tab);
+        // Native pins keep their space, but live in the top favicon bar rather than either list.
+        // Unpinning one files it in the space shown in its window.
+        if (existing && !unpinnedCopyPlaced(this, existing, tab))
+            updateNativePinSection(
+                existing,
+                tab,
+                this.spaces.find(s => s.id === this.active[tab.windowId]) || existing
+            );
         if (existing) {
             if (!this.provisional.has(tab.id) || !url) return;
             this.provisional.delete(tab.id);
