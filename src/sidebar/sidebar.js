@@ -81,7 +81,8 @@ import {
 } from './sidebar-tabs.js';
 import { ownerOf } from '../shared/space-store.js';
 import { canCreateFolder, canMoveFolder, createFolder } from './folder-policy.js';
-import { closableTabs, reopenClosedTabs, startPendingClean, undoPendingClean } from './features/clean-all/clean-all.js';
+import { closableTabs, startPendingClean, undoPendingClean } from './features/clean-all/clean-all.js';
+import { reopenClosedTabs } from '../shared/reopen-tabs.js';
 import { cleanSpace } from './features/clean-all/clean-space.js';
 import { loadFolderCollapsed, saveFolderCollapsed } from './folder-state.js';
 import { SPEAKER_ICON, SPEAKER_MUTED_ICON, SPACE_ICON_PLACEHOLDER } from './icons.js';
@@ -4097,8 +4098,6 @@ function cleanTemporaryTabs(spaceId) {
         displayedTabIds,
         pendingSaves: () => pendingSpaceSaves,
         activeTabId: () => activeChromeTabId,
-        addArchivedTab,
-        removeArchivedTab,
         openTabIds: async () => (await chrome.tabs.query({ windowId: currentWindow.id })).map(tab => tab.id),
         activateTab: tabId => chrome.tabs.update(tabId, { active: true }),
         openNewTab: () => createNewTab(),
@@ -4107,9 +4106,6 @@ function cleanTemporaryTabs(spaceId) {
         clearedTabs,
         adoptStoredSpaces,
         showUndoToast,
-        invertTabOrder: () => Utils.getInvertTabOrder(),
-        createTab: props => chrome.tabs.create(props),
-        assignTab: (tabId, targetSpaceId) => spaceRequest('assign', { tabId, spaceId: targetSpaceId }),
         fetchSpaces: () => spaceRequest('get'),
         refresh: () => refreshActiveSpaceUI()
     });
@@ -4363,7 +4359,7 @@ const linkDropPosition = createLinkDropPosition({
 });
 
 // Tabs Clear is hiding come back one at a time when picked in Chrome's own tab strip.
-const clearedTabs = createClearedTabs({ removeArchivedTab });
+const clearedTabs = createClearedTabs();
 chrome.tabs.onReplaced.addListener((added, removed) => clearedTabs.replaced(added, removed));
 
 const handleTabActivated = createTabActivationHandler({

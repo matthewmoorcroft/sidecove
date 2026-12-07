@@ -1,5 +1,6 @@
 import { Logger } from '../shared/logger.js';
 import { PENDING_CLEAN_MESSAGE, UNDO_WINDOW_MS, CLOSE_GRACE_MS } from '../shared/pending-clean.js';
+import { reopenClosedTabs } from '../shared/reopen-tabs.js';
 
 export const PENDING_CLEAN_KEY = 'pendingCleans'; // storage.session: tab ids end with the browser session.
 
@@ -8,15 +9,21 @@ export const PENDING_CLEAN_KEY = 'pendingCleans'; // storage.session: tab ids en
 // without file access). This is where they are closed afterwards: the worker, not the
 // sidebar, so closing or reloading the sidebar cannot leave them hidden for good. The pending
 // closes are saved, and a worker that starts late finishes the ones that are due.
+//
+// Clean All and its Undo are each one step here: Clean All archives the tabs, hides and mutes
+// them; Undo shows them again (or reopens the ones gone) and takes back the archive entries
+// Clean All made. A side panel that closes midway cannot leave half of either done.
 export function registerPendingClean({
     chromeApi = chrome,
     spaceStore,
-    removeArchivedTab,
+    archive,
     now = Date.now,
     setTimer = setTimeout,
     clearTimer = clearTimeout
 } = {}) {
-    const batches = new Map(); // batch id -> { id, spaceId, order, closeAt, tabs: [{ tabId, muted }] }
+    // batch id -> { id, spaceId, order, closeAt, tabs: [{ tabId, muted, url, addedToArchive }] }
+    const batches = new Map();
+    const removeArchivedTab = (url, spaceId) => archive.remove(url, spaceId);
     const timers = new Map();
     // Chrome can swap a tab for a new one (a page it loaded ahead, say): old id -> new id.
     const replaced = new Map();
@@ -130,24 +137,70 @@ export function registerPendingClean({
         await forget(batch);
     }
 
+    // Each tab goes into Archived first; one Archived cannot give back stays open and listed.
+    async function archiveAll(batch, live) {
+        for (const tab of batch.tabs) {
+            const page = live.get(tab.tabId);
+            const { stored, archived } = await archive.add({
+                url: page.url,
+                name: page.title || page.url,
+                spaceId: batch.spaceId
+            });
+            Object.assign(tab, { url: page.url, addedToArchive: stored === true, archived: archived === true });
+        }
+        batch.tabs = batch.tabs.filter(tab => tab.archived);
+        for (const tab of batch.tabs) delete tab.archived;
+    }
+
+    // The archive entries Clean All made for these tabs go again.
+    const unarchive = (batch, tabs) =>
+        Promise.all(
+            tabs
+                .filter(tab => tab.addedToArchive)
+                .map(tab =>
+                    removeArchivedTab(tab.url, batch.spaceId).catch(error =>
+                        Logger.warn('[Clean All] Could not take a tab out of Archived:', error)
+                    )
+                )
+        );
+
+    const recordsOf = batch =>
+        batch.tabs.map(({ tabId, url, addedToArchive }) => ({ tabId, url, spaceId: batch.spaceId, addedToArchive }));
+
     async function start({ spaceId, tabIds, order }) {
-        const wanted = new Set(tabIds.map(follow));
-        const live = (await liveTabs()).filter(tab => wanted.has(tab.id));
+        const wanted = tabIds.map(follow);
+        const live = new Map((await liveTabs()).map(tab => [tab.id, tab]));
         const batch = {
             id: `${now()}-${++counter}`,
             spaceId,
             order,
             closeAt: now() + UNDO_WINDOW_MS + CLOSE_GRACE_MS,
-            tabs: live.map(tab => ({ tabId: tab.id, muted: Boolean(tab.mutedInfo?.muted) }))
+            tabs: wanted
+                .filter(id => live.has(id))
+                .map(id => ({ tabId: id, muted: Boolean(live.get(id).mutedInfo?.muted) }))
         };
-        // Saved before anything changes, so a worker that stops midway still finds the record.
+        // Saved before anything changes, so a worker that stops midway still finds the record
+        // and closes the tabs it archived.
         batches.set(batch.id, batch);
+        await save();
+        try {
+            await archiveAll(batch, live);
+        } catch (error) {
+            await unarchive(batch, batch.tabs);
+            await forget(batch);
+            throw error;
+        }
+        if (!batch.tabs.length) {
+            await forget(batch);
+            return { records: [], spaces: await spaceStore.dispatch({ action: 'get' }) };
+        }
         await save();
         let spaces;
         try {
             spaces = await spaceStore.dispatch({ action: 'hide', tabIds: batch.tabs.map(tab => tab.tabId) });
         } catch (error) {
-            // Nothing was hidden, so there is nothing to close later.
+            // Nothing was hidden, so there is nothing to close later, and nothing was archived.
+            await unarchive(batch, batch.tabs);
             await forget(batch);
             throw error;
         }
@@ -159,7 +212,7 @@ export function registerPendingClean({
             )
         );
         schedule(batch);
-        return { batchId: batch.id, closeAt: batch.closeAt, spaces };
+        return { batchId: batch.id, closeAt: batch.closeAt, spaces, records: recordsOf(batch) };
     }
 
     // Undo and restore take their tabs out of the batch the moment they are asked, before
@@ -193,7 +246,30 @@ export function registerPendingClean({
         const spaces = await showAgain(batch, ids);
         // A tab the user had muted stays muted.
         await restoreSound(back, '[Clean All] Could not restore the sound of a tab:');
+        await unarchive(batch, back);
         return { restored: ids, spaces };
+    }
+
+    // Undo: the tabs still open come back; the ones gone (Chrome closed them, or the close
+    // already ran) are reopened from their records, in their places. Without its batch, the
+    // records come from the panel that cleared them.
+    async function undo(claimed, { records = [], windowId }) {
+        const result = await bringBack(claimed);
+        const back = new Set(result.restored);
+        const known = claimed.batch ? recordsOf({ ...claimed.batch, tabs: claimed.tabs }) : records;
+        const missing = known.filter(record => record.url && !back.has(follow(record.tabId)));
+        if (!missing.length) return { ...result, reopened: [] };
+        // New tabs join the top of an inverted list, so reopen bottom-up to keep the order.
+        const reopened = await reopenClosedTabs(
+            spaceStore.invertTabOrder ? [...missing].reverse() : missing,
+            windowId,
+            {
+                createTab: props => chromeApi.tabs.create(props),
+                assignTab: (tabId, spaceId) => spaceStore.dispatch({ action: 'assign', tabId, spaceId }),
+                removeArchivedTab
+            }
+        );
+        return { restored: result.restored, reopened, spaces: await spaceStore.dispatch({ action: 'get' }) };
     }
 
     // The tab Chrome swapped in is the one to close or show again.
@@ -231,7 +307,7 @@ export function registerPendingClean({
         start: message => queue(() => start(message)),
         undo: message => {
             const claimed = claim.undo(message);
-            return queue(() => bringBack(claimed));
+            return queue(() => undo(claimed, message));
         },
         restoreTab: message => {
             const claimed = claim.restoreTab(message);

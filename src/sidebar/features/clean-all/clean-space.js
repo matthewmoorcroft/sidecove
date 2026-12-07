@@ -22,8 +22,6 @@ export async function cleanSpace(spaceId, d) {
     closable.sort((a, b) => displayOrder.indexOf(a.id) - displayOrder.indexOf(b.id));
     await d.pendingSaves();
     const cleared = await clearTabs(closable, spaceId, [...space.temporaryTabs], {
-        addArchivedTab: entry => d.addArchivedTab(entry),
-        removeArchivedTab: (url, targetSpaceId) => d.removeArchivedTab(url, targetSpaceId),
         activeTabId: d.activeTabId(),
         displayOrder: d.displayedTabIds(spaceId),
         openTabIds: d.openTabIds,
@@ -41,14 +39,8 @@ export async function cleanSpace(spaceId, d) {
     d.showUndoToast(
         `Closed ${count} ${count === 1 ? 'tab' : 'tabs'}. They're in Archived.`,
         async () => {
-            const invertTabOrder = await d.invertTabOrder();
             await d.pendingSaves();
-            await undoClear(cleared.records, cleared.batchId, d.windowId, invertTabOrder, {
-                undoPendingClean: d.undoPendingClean,
-                createTab: props => d.createTab(props),
-                assignTab: d.assignTab,
-                removeArchivedTab: (url, targetSpaceId) => d.removeArchivedTab(url, targetSpaceId)
-            });
+            await undoClear(cleared.records, cleared.batchId, d.windowId, { undoPendingClean: d.undoPendingClean });
             await d.adoptStoredSpaces(await d.fetchSpaces());
             await d.refresh();
         },

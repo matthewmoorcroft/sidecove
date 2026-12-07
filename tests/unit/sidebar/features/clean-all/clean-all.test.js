@@ -1,59 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    archiveTabs,
     clearableTabs,
     closableTabs,
     clearTabs,
     stepOffClearedTabs,
-    undoClear,
-    reopenClosedTabs
+    undoClear
 } from '../../../../../src/sidebar/features/clean-all/clean-all.js';
 
+// The worker archives, hides and closes (tests/unit/background/pending-clean.test.js); the panel
+// picks the tabs, moves off the one shown, and asks once.
 function fakes({ activeTabId = 99, openIds = [1, 2, 3, 98, 99], displayOrder = [98, 1, 2, 3] } = {}) {
     const calls = [];
-    const archive = new Set(['https://already.example/']);
-    let nextId = 100;
     return {
         calls,
-        archive,
         api: {
-            addArchivedTab: async entry => {
-                calls.push(['archive', entry.url, entry.name, entry.spaceId]);
-                if (unarchivable.has(entry.url)) return { stored: false, archived: false };
-                if (archive.has(entry.url)) return { stored: false, archived: true };
-                archive.add(entry.url);
-                return { stored: true, archived: true };
-            },
             activeTabId,
             displayOrder,
             openTabIds: async () => openIds,
             activateTab: async id => calls.push(['activate', id]),
             openNewTab: async () => calls.push(['new tab']),
             startPendingClean: async payload => {
-                calls.push(['hide', payload]);
+                calls.push(['clean', payload]);
                 if (startError) throw startError;
-                return { batchId: 'batch-1', closeAt: 8500, spaces: [] };
+                const records = payload.tabIds.map(tabId => ({ tabId, url: `u${tabId}`, spaceId: payload.spaceId }));
+                return { batchId: 'batch-1', closeAt: 8500, spaces: [], records: nothingArchived ? [] : records };
             },
-            undoPendingClean: async batchId => {
-                calls.push(['undo', batchId]);
-                return { restored: [...restored], spaces: [] };
-            },
-            createTab: async props => {
-                calls.push(['create', props]);
-                return { id: nextId++ };
-            },
-            assignTab: async (tabId, spaceId) => calls.push(['assign', tabId, spaceId]),
-            removeArchivedTab: async (url, spaceId) => {
-                calls.push(['unarchive', url, spaceId]);
-                archive.delete(url);
+            undoPendingClean: async request => {
+                calls.push(['undo', request]);
+                return { restored: [], reopened: [], spaces: [] };
             }
         }
     };
 }
-let restored = [];
 let startError = null;
-let unarchivable = new Set();
+let nothingArchived = false;
 
 const tabs = [
     { id: 1, url: 'https://a.example/', title: 'A' },
@@ -61,28 +42,19 @@ const tabs = [
     { id: 3, url: 'https://c.example/', title: 'C' }
 ];
 
-test('Clean All archives every tab, then hides them together without closing any', async () => {
+test('Clean All asks the worker once, with the tabs in list order, and reports what it cleared', async () => {
     const { calls, api } = fakes();
     const result = await clearTabs(tabs, 'home', [98, 1, 2, 3], api);
-    assert.deepEqual(calls, [
-        ['archive', 'https://a.example/', 'A', 'home'],
-        ['archive', 'file:///Users/me/list.html', 'file:///Users/me/list.html', 'home'],
-        ['archive', 'https://c.example/', 'C', 'home'],
-        ['hide', { spaceId: 'home', tabIds: [1, 2, 3], order: [98, 1, 2, 3] }]
-    ]);
+    assert.deepEqual(calls, [['clean', { spaceId: 'home', tabIds: [1, 2, 3], order: [98, 1, 2, 3] }]]);
     assert.equal(result.batchId, 'batch-1');
     assert.equal(result.closeAt, 8500);
     assert.deepEqual(
-        result.records.map(r => [r.tabId, r.addedToArchive]),
-        [
-            [1, true],
-            [2, true],
-            [3, true]
-        ]
+        result.records.map(r => r.tabId),
+        [1, 2, 3]
     );
 });
 
-test('when the tabs cannot be hidden, the archive entries Clean All added are taken back', async () => {
+test('when the worker cannot clear the tabs, the panel has nothing to take back', async () => {
     const { calls, api } = fakes();
     startError = new Error('worker unavailable');
     try {
@@ -91,8 +63,8 @@ test('when the tabs cannot be hidden, the archive entries Clean All added are ta
         startError = null;
     }
     assert.deepEqual(
-        calls.filter(call => call[0] === 'unarchive').map(call => call[1]),
-        tabs.map(tab => tab.url)
+        calls.map(c => c[0]),
+        ['clean']
     );
 });
 
@@ -102,34 +74,22 @@ test('Clean All with nothing to clear does nothing', async () => {
     assert.deepEqual(calls, []);
 });
 
-test('an entry archived before Clean All is not claimed by it', async () => {
-    const { api } = fakes();
-    const records = await archiveTabs([{ id: 5, url: 'https://already.example/', title: 'Old' }], 'home', api);
-    assert.deepEqual(
-        records.map(r => r.addedToArchive),
-        [false]
-    );
+test('a tab with no address is left open and listed, and the rest are cleared', async () => {
+    const { calls, api } = fakes();
+    await clearTabs([...tabs, { id: 4, url: '' }], 'home', [98, 1, 2, 3, 4], api);
+    assert.deepEqual(calls, [['clean', { spaceId: 'home', tabIds: [1, 2, 3], order: [98, 1, 2, 3, 4] }]]);
+    calls.length = 0;
+    assert.equal(await clearTabs([{ id: 4, url: '' }], 'home', [], api), null);
+    assert.deepEqual(calls, []);
 });
 
-test('a tab Archived cannot keep is left open and listed, and the rest are cleared', async () => {
-    const { calls, api } = fakes();
-    unarchivable = new Set(['https://c.example/']);
+test('a Clear the worker archived nothing of shows no Undo', async () => {
+    const { api } = fakes();
+    nothingArchived = true;
     try {
-        const result = await clearTabs(tabs, 'home', [98, 1, 2, 3], api);
-        assert.deepEqual(calls.at(-1), ['hide', { spaceId: 'home', tabIds: [1, 2], order: [98, 1, 2, 3] }]);
-        assert.deepEqual(
-            result.records.map(r => r.tabId),
-            [1, 2]
-        );
-        // Nothing Archived can keep: nothing is hidden at all.
-        calls.length = 0;
-        assert.equal(await clearTabs([tabs[2]], 'home', [98, 1, 2, 3], api), null);
-        assert.deepEqual(
-            calls.map(c => c[0]),
-            ['archive']
-        );
+        assert.equal(await clearTabs(tabs, 'home', [], api), null);
     } finally {
-        unarchivable = new Set();
+        nothingArchived = false;
     }
 });
 
@@ -138,9 +98,9 @@ test('the tab being shown moves to the next one down the list before its row is 
     await clearTabs([tabs[1]], 'home', [98, 1, 2, 3], api);
     assert.deepEqual(
         calls.map(c => c[0]),
-        ['archive', 'activate', 'hide']
+        ['activate', 'clean']
     );
-    assert.deepEqual(calls[1], ['activate', 3]);
+    assert.deepEqual(calls[0], ['activate', 3]);
 });
 
 test('with every other tab cleared too it goes to the one above, or to a New Tab when none is left', async () => {
@@ -159,71 +119,12 @@ test('a tab that stays shown is left alone', async () => {
     assert.deepEqual(calls, []);
 });
 
-test('Undo shows the hidden tabs again, reopens nothing, and clears only the entries Clean All added', async () => {
-    const { calls, api, archive } = fakes();
-    const { records } = await clearTabs(
-        [...tabs, { id: 4, url: 'https://already.example/', title: '' }],
-        'home',
-        [],
-        api
-    );
-    calls.length = 0;
-    restored = [1, 2, 3, 4];
-    await undoClear(records, 'batch-1', 7, false, api);
-    assert.deepEqual(calls, [
-        ['undo', 'batch-1'],
-        ['unarchive', 'https://a.example/', 'home'],
-        ['unarchive', 'file:///Users/me/list.html', 'home'],
-        ['unarchive', 'https://c.example/', 'home']
-    ]);
-    // An entry archived before Clean All stays in the archive.
-    assert.deepEqual([...archive], ['https://already.example/']);
-});
-
-test('Undo reopens a tab that is gone, in order, and leaves its archive entry for the reopen to clear', async () => {
+test('Undo asks the worker once, with the records and the window to reopen any tab that is gone in', async () => {
     const { calls, api } = fakes();
     const { records } = await clearTabs(tabs, 'home', [], api);
     calls.length = 0;
-    restored = [1];
-    await undoClear(records, 'batch-1', 7, false, api);
-    assert.deepEqual(calls, [
-        ['undo', 'batch-1'],
-        ['unarchive', 'https://a.example/', 'home'],
-        ['create', { url: 'file:///Users/me/list.html', active: false, windowId: 7 }],
-        ['assign', 100, 'home'],
-        ['unarchive', 'file:///Users/me/list.html', 'home'],
-        ['create', { url: 'https://c.example/', active: false, windowId: 7 }],
-        ['assign', 101, 'home'],
-        ['unarchive', 'https://c.example/', 'home']
-    ]);
-});
-
-test('an inverted list reopens missing tabs bottom-up', async () => {
-    const { calls, api } = fakes();
-    const { records } = await clearTabs(tabs, 'home', [], api);
-    calls.length = 0;
-    restored = [];
-    await undoClear(records, 'batch-1', 7, true, api);
-    assert.deepEqual(
-        calls.filter(c => c[0] === 'create').map(c => c[1].url),
-        ['https://c.example/', 'file:///Users/me/list.html', 'https://a.example/']
-    );
-});
-
-test('closing selected tabs still reopens them in order in their space', async () => {
-    const { calls, api } = fakes();
-    const records = [
-        { url: 'https://a.example/', spaceId: 'home', addedToArchive: false },
-        { url: 'https://c.example/', spaceId: 'home', addedToArchive: false }
-    ];
-    const reopened = await reopenClosedTabs(records, 7, api);
-    assert.deepEqual(reopened, [100, 101]);
-    assert.deepEqual(calls, [
-        ['create', { url: 'https://a.example/', active: false, windowId: 7 }],
-        ['assign', 100, 'home'],
-        ['create', { url: 'https://c.example/', active: false, windowId: 7 }],
-        ['assign', 101, 'home']
-    ]);
+    await undoClear(records, 'batch-1', 7, api);
+    assert.deepEqual(calls, [['undo', { batchId: 'batch-1', records, windowId: 7 }]]);
 });
 
 test('Clear leaves untouched New Tabs out, whatever they are still loading', () => {
