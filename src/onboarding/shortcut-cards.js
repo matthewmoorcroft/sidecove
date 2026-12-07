@@ -1,4 +1,4 @@
-// The keyboard shortcut cards the setup guide and the "What's new" page both show, and the way both
+// The setup guide's keyboard shortcut cards, and the way the guide and the "What's new" page both
 // send people to Chrome's own shortcut settings. Chrome gives extensions no way to set a shortcut
 // themselves, so that page is where it is done.
 

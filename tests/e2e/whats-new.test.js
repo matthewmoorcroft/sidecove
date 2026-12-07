@@ -105,12 +105,12 @@ describe('a version that adds keyboard shortcuts', () => {
     });
 
     const cards = page =>
-        page.$$eval('#new-shortcuts .shortcut-card', items =>
+        page.$$eval('#new-shortcuts .shortcut-row', items =>
             items.map(item => ({
                 name: item.dataset.command,
-                key: item.querySelector('.shortcut-key').textContent,
-                title: item.querySelector('.shortcut-title').textContent,
-                suggested: item.querySelector('.shortcut-description').textContent,
+                key: item.querySelector('.shortcut-row-key').textContent,
+                title: item.querySelector('.shortcut-row-title').textContent,
+                suggested: item.querySelector('.shortcut-row-suggested').textContent,
                 button: item.querySelector('button').textContent
             }))
         );
@@ -119,7 +119,7 @@ describe('a version that adds keyboard shortcuts', () => {
         const page = await browser.newPage();
         try {
             await page.goto(pageUrl(extensionId), { waitUntil: 'domcontentloaded' });
-            await page.waitForSelector('#whats-new-shortcuts:not([hidden]) .shortcut-card');
+            await page.waitForSelector('#whats-new-shortcuts:not([hidden]) .shortcut-row');
             const current = await page.evaluate(async () =>
                 Object.fromEntries((await chrome.commands.getAll()).map(command => [command.name, command.shortcut]))
             );
@@ -170,7 +170,7 @@ describe('a version that adds keyboard shortcuts', () => {
                 window.dispatchEvent(new Event('focus'));
             });
             await page.waitForFunction(
-                () => document.querySelector('[data-command="NextSpace"] .shortcut-key')?.textContent === 'Alt+N',
+                () => document.querySelector('[data-command="NextSpace"] .shortcut-row-key')?.textContent === 'Alt+N',
                 { timeout: 5000 }
             );
         } finally {
