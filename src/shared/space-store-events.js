@@ -5,6 +5,7 @@ import { sections, spaceForActivation } from './space-membership.js';
 import { removeTab } from './space-tab-removal.js';
 import { asFiled } from './duplicate-tab.js';
 import { alignSplitsInSpaces, splitViewIdOf } from './split-pair-sync.js';
+import { TAB_LINKS_KEY, TAB_NAMES_KEY } from './tab-records.js';
 
 // Wires the browser's events to a SpaceStore: each tab, window and setting change is run in the
 // store's queue and followed by a save, and tab-strip changes ask for the tab groups to be redrawn.
@@ -51,7 +52,8 @@ export function installSpaceStoreEvents(store) {
     followLinkPins(chrome, store);
     chrome.tabs.onRemoved.addListener((id, info) => handle(() => removeTab(store, id, info)));
     chrome.tabs.onReplaced.addListener((added, removed) =>
-        handle(() => {
+        handle(async () => {
+            await store.tabRecords.change({ op: 'replace', from: removed, to: added });
             store.linkTails.replaced(added, removed);
             store.linkPins.replaced(added, removed);
             // A tab Clean All is hiding stays hidden under its new id.
@@ -87,7 +89,7 @@ export function installSpaceStoreEvents(store) {
         })
     );
     chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'local' && (changes.pinnedTabStatesById || changes.tabNameOverridesById)) handle(() => {});
+        if (area === 'local' && (changes[TAB_LINKS_KEY] || changes[TAB_NAMES_KEY])) handle(() => {});
         if (area === 'sync' && changes.syncTabGroups) handle(() => {});
         if (area === 'sync') followStoreSettings(store, changes, handle);
     });

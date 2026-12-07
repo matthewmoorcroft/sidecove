@@ -4,38 +4,29 @@ import { stillIdle } from './archive-recheck.js';
 import { Utils } from '../shared/utils.js';
 import { Logger } from '../shared/logger.js';
 import { ROOT_FOLDER_TITLE } from '../shared/constants.js';
+import { TAB_ACTIVITY_KEY } from '../shared/tab-records.js';
 
 export const AUTO_ARCHIVE_ALARM_NAME = 'autoArchiveTabsAlarm';
-export const TAB_ACTIVITY_STORAGE_KEY = 'tabLastActivity'; // Key to store timestamps
+export const TAB_ACTIVITY_STORAGE_KEY = TAB_ACTIVITY_KEY; // Key to store timestamps
 
 // Archives tabs that stay idle past the user's threshold. The service worker calls this once,
 // with its space store and archive writer, to register the alarm and the activity tracking it relies on.
 export function registerAutoArchive(spaceStore, archive) {
-    // --- Helper: Update Last Activity Timestamp ---
+    // Idle times change through the store's record writer, one change at a time, so two quick
+    // tab switches both keep theirs.
     async function updateTabLastActivity(tabId) {
         if (!tabId) return;
         try {
-            // Wait for store init so this read-modify-write cannot undo the new-session reset.
-            await spaceStore.run(() => {});
-            const result = await chrome.storage.local.get(TAB_ACTIVITY_STORAGE_KEY);
-            const activityData = result[TAB_ACTIVITY_STORAGE_KEY] || {};
-            activityData[tabId] = Date.now();
-            // Optional: Prune old entries if the storage grows too large
-            await chrome.storage.local.set({ [TAB_ACTIVITY_STORAGE_KEY]: activityData });
+            await spaceStore.tabRecords.change({ op: 'touch', tabId, at: Date.now() });
         } catch (error) {
             Logger.error('Error updating tab activity:', error);
         }
     }
 
-    // --- Helper: Remove Activity Timestamp ---
     async function removeTabLastActivity(tabId) {
         if (!tabId) return;
         try {
-            await spaceStore.run(() => {});
-            const result = await chrome.storage.local.get(TAB_ACTIVITY_STORAGE_KEY);
-            const activityData = result[TAB_ACTIVITY_STORAGE_KEY] || {};
-            delete activityData[tabId];
-            await chrome.storage.local.set({ [TAB_ACTIVITY_STORAGE_KEY]: activityData });
+            await spaceStore.tabRecords.change({ op: 'removeActivity', tabId });
         } catch (error) {
             Logger.error('Error removing tab activity:', error);
         }
@@ -217,5 +208,5 @@ export function registerAutoArchive(spaceStore, archive) {
         }
     });
 
-    return { removeTabLastActivity, setupAutoArchiveAlarm };
+    return { setupAutoArchiveAlarm };
 }

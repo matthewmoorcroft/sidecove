@@ -10,6 +10,7 @@ import {
     pinWaitingLink,
     pinnedLinkIndex
 } from '../../../src/shared/pinned-tab-links.js';
+import { createTabRecordWriter, useLocalTabRecords } from '../../../src/shared/tab-records.js';
 
 const marks = ids => ids.map(id => ({ id }));
 
@@ -121,6 +122,8 @@ beforeEach(() => {
         invertTabOrder: true
     };
     globalThis.chrome = fakeChrome();
+    // As in the worker: its changes to favorite links go straight to a record writer.
+    useLocalTabRecords(createTabRecordWriter({ store: { initialized: true } }));
 });
 
 // As the worker does when Chrome creates the tab: the store files it in the tab list (at the top,

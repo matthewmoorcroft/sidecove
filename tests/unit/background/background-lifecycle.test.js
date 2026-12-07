@@ -190,19 +190,15 @@ test('tab swap inventory: which saved records follow a tab Chrome swaps for anot
         'session.reopenWindows.1.layouts.a[]',
         'session.reopenWindows.1.tabs[].tabId'
     ]);
-    // Known gap (roadmap step 5): no handler moves the favourite link, the custom name or the
-    // idle time, so the new tab loses its name and its link to the favourite.
-    assert.deepEqual(placesOf(worker, OLD), [
-        'local.pinnedTabStatesById.4242',
-        'local.tabLastActivity.4242',
-        'local.tabNameOverridesById.4242'
-    ]);
-    assert.deepEqual(placesOf(worker, NEW), [
-        'local.spaceTabSnapshot[].tabId',
-        'local.spaces[].temporaryTabs[]',
-        'session.reopenWindows.1.layouts.a[]',
-        'session.reopenWindows.1.tabs[].tabId'
-    ]);
+    // Every record follows the swap, so the new tab keeps its name, its link to the favourite
+    // and its idle time.
+    assert.deepEqual(placesOf(worker, OLD), []);
+    assert.deepEqual(
+        placesOf(worker, NEW),
+        before.map(place => place.replace(String(OLD), String(NEW)))
+    );
+    assert.deepEqual(worker.local.tabNameOverridesById[NEW], { name: 'My name', originalDomain: 'swapped.test' });
+    assert.deepEqual(worker.local.pinnedTabStatesById[NEW], { pinnedUrl: 'https://swapped.test/', bookmarkId: 'b1' });
 });
 
 // With the side panel open, the panel files an unpinned tab under the space it shows
@@ -290,4 +286,66 @@ test('an update with empty session storage brings each tab back in its space and
     );
     // Idle times start again, as after a restart.
     assert.deepEqual(Object.keys(worker.local.tabLastActivity ?? {}), []);
+});
+
+// Sends a message as a panel does and waits for the worker's answer.
+function ask(worker, message) {
+    return new Promise((resolve, reject) => {
+        const claims = worker.chrome.runtime.onMessage.emit(message, {}, reply =>
+            reply?.success ? resolve(reply) : reject(new Error(reply?.error))
+        );
+        if (!claims.includes(true)) reject(new Error(`No listener answered ${message.type}`));
+    });
+}
+
+test('two panels and the worker changing favorite links and names at once all keep their change', async () => {
+    const worker = await startWorker({
+        tabs: [
+            tab(1, 'https://one.test/', { active: true }),
+            tab(2, 'https://two.test/'),
+            tab(3, 'https://three.test/')
+        ],
+        local: {
+            spaceModelVersion: 2,
+            spaces: [space('a', { temporaryTabs: [1, 2, 3] })],
+            pinnedTabStatesById: { 3: { pinnedUrl: 'https://three.test/', bookmarkId: 'b3' } }
+        },
+        session: { spaceSession: true },
+        bookmarks: [ROOT, folder('folder-a', 'a')]
+    });
+    const link = { pinnedUrl: 'https://one.test/', bookmarkId: 'b1' };
+    const name = { name: 'Two', originalDomain: 'two.test' };
+    await Promise.all([
+        ask(worker, { type: 'tabRecords', changes: [{ op: 'setLink', tabId: 1, link }] }),
+        ask(worker, { type: 'tabRecords', changes: [{ op: 'setName', tabId: 2, name }] }),
+        // The user switches tab at the same moment, which the worker records as an idle time.
+        Promise.resolve(worker.chrome.tabs.onActivated.emit({ tabId: 2, windowId: 1 }))
+    ]);
+    await settle();
+    assert.deepEqual(worker.local.pinnedTabStatesById, {
+        1: link,
+        3: { pinnedUrl: 'https://three.test/', bookmarkId: 'b3' }
+    });
+    assert.deepEqual(worker.local.tabNameOverridesById, { 2: name });
+    assert.ok(worker.local.tabLastActivity[2] > 0);
+});
+
+test('closing a tab clears its name and idle time and leaves its favorite link to the panel', async () => {
+    const worker = await startWorker({
+        tabs: [tab(1, 'https://one.test/', { active: true }), tab(2, 'https://two.test/')],
+        local: {
+            spaceModelVersion: 2,
+            spaces: [space('a', { temporaryTabs: [1, 2] })],
+            pinnedTabStatesById: { 2: { pinnedUrl: 'https://two.test/', bookmarkId: 'b2' } },
+            tabNameOverridesById: { 2: { name: 'Two', originalDomain: 'two.test' } },
+            tabLastActivity: { 1: Date.now(), 2: Date.now() }
+        },
+        session: { spaceSession: true },
+        bookmarks: [ROOT, folder('folder-a', 'a')]
+    });
+    await worker.chrome.tabs.remove(2);
+    await settle();
+    assert.deepEqual(Object.keys(worker.local.tabLastActivity), ['1']);
+    assert.deepEqual(worker.local.tabNameOverridesById, {});
+    assert.deepEqual(worker.local.pinnedTabStatesById, { 2: { pinnedUrl: 'https://two.test/', bookmarkId: 'b2' } });
 });

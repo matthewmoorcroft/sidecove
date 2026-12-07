@@ -16,6 +16,7 @@ import { getSpaceTabs } from './space-client.js';
 
 import { BookmarkUtils } from './bookmark-utils.js';
 import { Logger } from './logger.js';
+import { TAB_LINKS_KEY, TAB_NAMES_KEY, requestTabRecordChange } from './tab-records.js';
 
 // Hosts whose pinned-tab URL key keeps the query string. Some apps use the query
 // string as the page's identity (e.g. localhost:6969/?focused=<chat id>, one
@@ -153,58 +154,37 @@ const Utils = {
         return result;
     },
 
-    // Get all overrides (keyed by tabId)
+    // Custom tab names, keyed by tab id. Only the worker writes them (shared/tab-records.js).
     getTabNameOverrides: async function () {
-        const result = await chrome.storage.local.get('tabNameOverridesById'); // Changed key
-        return result.tabNameOverridesById || {}; // Changed key
+        const result = await chrome.storage.local.get(TAB_NAMES_KEY);
+        return result[TAB_NAMES_KEY] || {};
     },
 
-    // Save all overrides (keyed by tabId)
-    saveTabNameOverrides: async function (overrides) {
-        await chrome.storage.local.set({ tabNameOverridesById: overrides }); // Changed key
-    },
-
-    // Set or update a single override using tabId
     setTabNameOverride: async function (tabId, url, name) {
-        // Added tabId, kept url for domain
-        if (!tabId || !url || !name) return; // Basic validation
-
-        const overrides = await this.getTabNameOverrides();
+        if (!tabId || !url || !name) return;
         try {
-            // Still store originalDomain in case we need it later, derived from the URL at time of setting
+            // The original domain is kept in case it is needed later.
             const originalDomain = new URL(url).hostname;
-            overrides[tabId] = { name: name, originalDomain: originalDomain }; // Use tabId as key
-            await this.saveTabNameOverrides(overrides);
+            await requestTabRecordChange({ op: 'setName', tabId, name: { name, originalDomain } });
             Logger.log(`Override set for tab ${tabId}: ${name}`);
         } catch (e) {
             Logger.error('Error setting override - invalid URL?', url, e);
         }
     },
 
-    // Remove an override using tabId
     removeTabNameOverride: async function (tabId) {
-        // Changed parameter to tabId
         if (!tabId) return;
-
-        const overrides = await this.getTabNameOverrides();
-        if (overrides[tabId]) {
-            // Check using tabId
-            delete overrides[tabId]; // Delete using tabId
-            await this.saveTabNameOverrides(overrides);
-            Logger.log(`Override removed for tab ${tabId}`);
-        }
+        await requestTabRecordChange({ op: 'removeName', tabId });
     },
 
     // --- Pinned (Space Bookmark) Tab State ---
     // Tracks the original "pinned/bookmark URL" for a pinned tab, even if the user navigates away.
     // Keyed by ephemeral tabId (per session) which is sufficient for Arc-like "Back to Pinned URL".
+    // Only the worker writes them (shared/tab-records.js), one change at a time, so two pages
+    // binding favorites at once cannot drop each other's links (B10).
     getPinnedTabStates: async function () {
-        const result = await chrome.storage.local.get('pinnedTabStatesById');
-        return result.pinnedTabStatesById || {};
-    },
-
-    savePinnedTabStates: async function (states) {
-        await chrome.storage.local.set({ pinnedTabStatesById: states || {} });
+        const result = await chrome.storage.local.get(TAB_LINKS_KEY);
+        return result[TAB_LINKS_KEY] || {};
     },
 
     getPinnedTabState: async function (tabId) {
@@ -213,61 +193,22 @@ const Utils = {
         return states[tabId] || null;
     },
 
-    // Serialization chain for pinnedTabStatesById read-modify-write ops. Without this,
-    // concurrent set/remove callers (e.g. sidebar init's Promise.all over groups) each read
-    // the SAME base object and write it back, so the last write clobbers earlier bindings —
-    // dropping favorites' tab<->bookmark links (B10). Chaining makes each op atomic.
-    _pinnedStateChain: Promise.resolve(),
-    _serializePinnedStateOp: function (op) {
-        const run = this._pinnedStateChain.then(op, op);
-        // Keep the chain alive even if an op rejects, so one failure can't wedge the queue.
-        this._pinnedStateChain = run.then(
-            () => {},
-            () => {}
-        );
-        return run;
-    },
-
     setPinnedTabState: async function (tabId, state) {
         if (!tabId || !state) return;
-        return this._serializePinnedStateOp(async () => {
-            const states = await this.getPinnedTabStates();
-            states[tabId] = {
-                pinnedUrl: state.pinnedUrl || null,
-                bookmarkId: state.bookmarkId || null
-            };
-            await this.savePinnedTabStates(states);
-        });
+        await requestTabRecordChange({ op: 'setLink', tabId, link: state });
     },
 
     removePinnedTabState: async function (tabId) {
         if (!tabId) return;
-        return this._serializePinnedStateOp(async () => {
-            const states = await this.getPinnedTabStates();
-            if (states[tabId]) {
-                delete states[tabId];
-                await this.savePinnedTabStates(states);
-            }
-        });
+        await requestTabRecordChange({ op: 'removeLink', tabId });
     },
 
-    // Drop pinnedTabStatesById entries whose tab id is no longer a live tab. Keyed by
-    // ephemeral tab id, this map otherwise accumulates dead keys across restarts, and a
-    // reused id could inherit a stale binding (B11). Called once on startup. Pass ALL live
-    // tab ids (across windows) so multi-window bindings aren't wrongly pruned.
+    // Drop links whose tab id is no longer a live tab. Keyed by ephemeral tab id, this map
+    // otherwise accumulates dead keys across restarts, and a reused id could inherit a stale
+    // binding (B11). Called once on startup. Pass ALL live tab ids (across windows) so
+    // multi-window bindings aren't wrongly pruned.
     prunePinnedTabStates: async function (validTabIds) {
-        const valid = new Set((validTabIds || []).map(id => String(id)));
-        return this._serializePinnedStateOp(async () => {
-            const states = await this.getPinnedTabStates();
-            let changed = false;
-            for (const key of Object.keys(states)) {
-                if (!valid.has(String(key))) {
-                    delete states[key];
-                    changed = true;
-                }
-            }
-            if (changed) await this.savePinnedTabStates(states);
-        });
+        await requestTabRecordChange({ op: 'keepLinks', tabIds: validTabIds || [] });
     },
 
     getSpaceColor: async function (groupName) {
