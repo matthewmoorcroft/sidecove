@@ -80,6 +80,10 @@ export function changeTabRecords(records, change) {
             put(TAB_NAMES_KEY, names);
             break;
         }
+        // Sidecove updated while Chrome ran: tabs keep their ids, but idle times start again.
+        case 'resetActivity':
+            put(TAB_ACTIVITY_KEY, {});
+            break;
         // A new browser session: no tab id from before is valid any more.
         case 'reset':
             for (const key of TAB_RECORD_KEYS) put(key, {});

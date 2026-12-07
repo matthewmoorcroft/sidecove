@@ -6,6 +6,8 @@ import {
     noteReopened,
     noteRestarted,
     restoreRecordFor,
+    sameSessionAs,
+    stillWaiting,
     windowCloseRecord
 } from '../../../src/shared/restore-records.js';
 
@@ -98,4 +100,29 @@ test("a record still waiting from an earlier session is saved without that sessi
         record('https://x.test/'),
         closed('https://y.test/')
     ]);
+});
+
+test('the same session only when every saved tab is still open under its id, in its window, on its address', () => {
+    const saved = [
+        { tabId: 1, url: 'https://a.test/', windowId: 1 },
+        { tabId: 2, url: 'https://b.test/', windowId: 1 },
+        // Waiting records do not count: a closed window's page, and one saved before windows were.
+        { tabId: 9, url: 'https://gone.test/', windowId: 3, openWindows: [1, 3] },
+        { tabId: 8, url: 'https://old.test/' }
+    ];
+    const live = [
+        { id: 1, url: 'https://a.test/', windowId: 1 },
+        { id: 2, url: '', pendingUrl: 'https://b.test/', windowId: 1 },
+        { id: 3, url: 'https://new.test/', windowId: 1 }
+    ];
+    assert.equal(sameSessionAs(saved, live), true);
+    assert.equal(sameSessionAs(saved, [live[0], { ...live[1], windowId: 2 }]), false);
+    assert.equal(sameSessionAs(saved, [live[0], { ...live[1], pendingUrl: 'https://c.test/' }]), false);
+    assert.equal(sameSessionAs(saved, [live[0]]), false);
+    assert.equal(sameSessionAs([{ tabId: 1, url: 'https://a.test/' }], live), false);
+    assert.equal(sameSessionAs([], live), false);
+    assert.deepEqual(
+        stillWaiting(saved).map(record => record.tabId),
+        [9, 8]
+    );
 });
