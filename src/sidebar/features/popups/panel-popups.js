@@ -1,5 +1,9 @@
 import { createPopupOwner } from './popup-owner.js';
 import { createMenuRouter } from './menu-router.js';
+import { checkInvariant, onePopupOpen } from '../../../shared/invariants.js';
+
+// Every menu, the space icon picker and the Theme Color popover, while they are open.
+const OPEN_POPUPS = 'body > .context-menu, #spaceIconPicker, #spaceColorPopover';
 
 // The panel's one popup owner and one right-click router. Every menu, picker and popover opens
 // through `popups`; every element with a right-click menu registers it with `menus`.
@@ -29,4 +33,7 @@ export function watchPopups(doc, win) {
     win.addEventListener('blur', () => popups.close());
     // Lets the stylesheet hide hover dropdowns while a popup is open (styles.css, popup-open).
     popups.onChange(element => doc.body.classList.toggle('popup-open', Boolean(element)));
+    popups.onChange(element => {
+        if (element) checkInvariant('one popup open at a time', () => onePopupOpen(doc.querySelectorAll(OPEN_POPUPS)));
+    });
 }

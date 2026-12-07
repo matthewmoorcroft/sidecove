@@ -9,6 +9,7 @@ import { installSpaceStoreEvents } from './space-store-events.js';
 import { applySpacePatch } from './space-patch.js';
 import { LocalStorage } from './localstorage.js';
 import { discoverBookmarkSpaces } from './bookmark-space-discovery.js';
+import { checkInvariant, spaceListsAreWhole } from './invariants.js';
 
 import { sections, ownerOf, updateNativePinSection, spaceForActivation } from './space-membership.js';
 import { hideTabs, showTabs } from './hidden-tabs.js';
@@ -272,6 +273,9 @@ export class SpaceStore {
                     this.snapshotByTab.set(id, record);
                 });
             }
+        checkInvariant('each tab is listed once, and no hidden tab is', () =>
+            spaceListsAreWhole(this.spaces, this.hidden)
+        );
         await chrome.storage.local.set({
             spaces: clone(this.spaces),
             spaceModelVersion: 2,
