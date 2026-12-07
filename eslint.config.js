@@ -111,6 +111,22 @@ export default [
         }
     },
     {
+        // Every space is a copy of the space template, so these ids repeat once per space and
+        // getElementById would find the first space's copy (F13). Look inside the space instead.
+        files: ['src/**/*.js'],
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector:
+                        "CallExpression[callee.property.name='getElementById'] > Literal[value=/^(archive-button|space-options|space-content|archived-tabs-popup|spaceColorSelect|spaceOptionColorSwatch)$/]",
+                    message:
+                        'This id repeats in every space. Find the element inside its space (spaceElement.querySelector) instead.'
+                }
+            ]
+        }
+    },
+    {
         files: ['*.js', 'scripts/**/*.js', 'tests/**/*.js'],
         languageOptions: { globals: { ...globals.node } }
     },

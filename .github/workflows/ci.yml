@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The file growth check compares with the branch a pull request merges into.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -31,6 +34,10 @@ jobs:
 
       - name: Check formatting
         run: npm run format:check
+
+      - name: No source file over 400 lines grows
+        if: github.event_name == 'pull_request'
+        run: npm run check:file-growth
 
       - name: Build extension (production)
         run: npm run build

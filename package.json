@@ -9,6 +9,7 @@
     "build:zip": "npm run build && npm run zip",
     "zip": "node scripts/zip.js",
     "verify:dist": "node scripts/verify-dist.js",
+    "check:file-growth": "node scripts/check-file-growth.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
