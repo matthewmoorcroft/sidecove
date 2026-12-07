@@ -401,6 +401,8 @@ const FORM = '#addSpaceInputContainer';
 async function openForm() {
     if (!(await page.$(`${FORM}.visible`))) await page.click('#addSpaceBtn');
     await page.waitForSelector(`${FORM}.visible`, { visible: true });
+    // The form grows open over 0.2 seconds; a test that measures the panel waits for it.
+    await page.waitForFunction(selector => document.querySelector(selector).getAnimations().length === 0, {}, FORM);
 }
 
 // The new space becomes the active one, so waitForStored reads it.
