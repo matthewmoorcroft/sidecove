@@ -53,7 +53,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
 });
 
-import { Utils } from '../shared/utils.js';
 import { Logger } from '../shared/logger.js';
 import { copyCurrentTabUrlWithFallback } from './url-copy.js';
 import { parseSpaceCommand, switchSpaceWithoutSidebar } from '../shared/space-navigation.js';
