@@ -85,8 +85,8 @@ const onRecentTabCommand = registerRecentTab({ spaceStore });
 // The worker is the only writer of the archive; the panels ask it for every change.
 const archive = registerArchive({ spaceStore });
 
-// Clean All hides the tabs it clears while Undo is on offer, then closes them.
-registerPendingClean({ spaceStore, removeArchivedTab: (url, spaceId) => archive.remove(url, spaceId) });
+// Clean All archives and hides the tabs it clears while Undo is on offer, then closes them.
+registerPendingClean({ spaceStore, archive });
 
 // A new tab left empty closes when the user switches to another tab (a setting turns this off).
 registerCloseEmptyNewTab({ spaceStore });

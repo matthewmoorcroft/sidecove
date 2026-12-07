@@ -19,12 +19,19 @@ const deps = (over = {}) => ({
     displayedTabIds: () => [8, 7],
     pendingSaves: async () => {},
     activeTabId: () => 1,
-    addArchivedTab: async entry => archived.push(entry.url) && { stored: true, archived: true },
-    removeArchivedTab: async () => {},
     openTabIds: async () => [1, 7, 8],
     activateTab: async () => {},
     openNewTab: async () => {},
-    startPendingClean: async () => ({ batchId: 'b', closeAt: Date.now() + 10000, spaces: [] }),
+    // The worker archives the tabs it is given and hides them.
+    startPendingClean: async ({ tabIds, spaceId }) => {
+        archived.push(...tabIds.map(id => tabsToClose.find(tab => tab.id === id).url));
+        return {
+            batchId: 'b',
+            closeAt: Date.now() + 10000,
+            spaces: [],
+            records: tabIds.map(tabId => ({ tabId, spaceId }))
+        };
+    },
     undoPendingClean: async () => {
         undone++;
         return { restored: [7, 8] };
@@ -32,9 +39,6 @@ const deps = (over = {}) => ({
     clearedTabs: { remember: () => {} },
     adoptStoredSpaces: async () => {},
     showUndoToast: (message, undo) => toasts.push({ message, undo }),
-    invertTabOrder: async () => true,
-    createTab: async () => ({}),
-    assignTab: async () => {},
     fetchSpaces: async () => [],
     refresh: async () => refreshed++,
     ...over

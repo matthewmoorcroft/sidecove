@@ -8,10 +8,9 @@ async function restoreOnWorker(tabId) {
 
 // Picking a tab Clear is hiding (Cmd+1 to 9, or a click in Chrome's tab strip) is an Undo for
 // that one tab: it joins the list again and leaves Archived, and the rest still close on time.
-// `restoreTab` and `removeArchivedTab` are injected so the order of operations can be tested.
+// The worker does both in one step. `restoreTab` is injected so it can be tested.
 export function createClearedTabs({
     restoreTab = restoreOnWorker,
-    removeArchivedTab,
     readHiddenIds = async () => (await chrome.storage.session.get('hiddenTabs')).hiddenTabs || [],
     now = Date.now
 } = {}) {
@@ -44,12 +43,8 @@ export function createClearedTabs({
             if (!restored.includes(tabId)) return null;
             const entry = records.get(tabId);
             records.delete(tabId);
-            if (entry) {
-                // The toast's Undo reopens what is still listed, and this tab is back already.
-                entry.list.splice(entry.list.indexOf(entry.record), 1);
-                // Only the entry Clear added: one archived earlier stays restorable.
-                if (entry.record.addedToArchive) await removeArchivedTab(entry.record.url, entry.record.spaceId);
-            }
+            // The toast's Undo reopens what is still listed, and this tab is back already.
+            if (entry) entry.list.splice(entry.list.indexOf(entry.record), 1);
             return spaces;
         }
     };

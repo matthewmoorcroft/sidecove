@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import { registerPendingClean, PENDING_CLEAN_KEY } from '../../../src/background/pending-clean.js';
 import { PENDING_CLEAN_MESSAGE, UNDO_WINDOW_MS, CLOSE_GRACE_MS } from '../../../src/shared/pending-clean.js';
 
-let recordWhenClosing, archiveRemoved, tabs, session, dispatched, clock, timers, listener, removeError, hideError;
+let recordWhenClosing,
+    archiveRemoved,
+    archiveAdded,
+    archived,
+    created,
+    tabs,
+    session,
+    dispatched,
+    clock,
+    timers,
+    listener,
+    removeError,
+    hideError;
 let replaceListener, queryGate, removeGate;
 const DUE = UNDO_WINDOW_MS + CLOSE_GRACE_MS;
 
@@ -26,6 +38,12 @@ const chromeApi = () => ({
             if (removeGate) await removeGate.wait();
             if (removeError) throw removeError;
             tabs = tabs.filter(t => !ids.includes(t.id));
+        },
+        create: async props => {
+            const tab = { id: 100 + created.length, ...props, mutedInfo: { muted: false } };
+            created.push(props);
+            tabs.push(tab);
+            return tab;
         }
     },
     storage: {
@@ -36,7 +54,11 @@ const chromeApi = () => ({
     },
     runtime: { onMessage: { addListener: fn => (listener = fn) } }
 });
+let invertTabOrder = false;
 const spaceStore = () => ({
+    get invertTabOrder() {
+        return invertTabOrder;
+    },
     dispatch: async message => {
         if (hideError && message.action === 'hide') throw hideError;
         dispatched.push(structuredClone(message));
@@ -65,7 +87,20 @@ const start = async () => {
     const api = registerPendingClean({
         chromeApi: chromeApi(),
         spaceStore: spaceStore(),
-        removeArchivedTab: async (url, spaceId) => archiveRemoved.push([url, spaceId]),
+        archive: {
+            // Pages already in Archived for the space get no second entry.
+            add: async entry => {
+                archiveAdded.push(entry);
+                if (!entry.url) return { stored: false, archived: false };
+                const stored = !archived.has(`${entry.spaceId} ${entry.url}`);
+                archived.add(`${entry.spaceId} ${entry.url}`);
+                return { stored, archived: true };
+            },
+            remove: async (url, spaceId) => {
+                archiveRemoved.push([url, spaceId]);
+                archived.delete(`${spaceId} ${url}`);
+            }
+        },
         now: () => clock,
         setTimer,
         clearTimer
@@ -81,10 +116,19 @@ const send = message =>
 const clear = ids => send({ action: 'start', spaceId: 'home', tabIds: ids, order: [1, 2, 3, 4] });
 
 beforeEach(() => {
-    tabs = [1, 2, 3, 4].map(id => ({ id, mutedInfo: { muted: false } }));
+    tabs = [1, 2, 3, 4].map(id => ({
+        id,
+        url: `https://${id}.test/`,
+        title: `Tab ${id}`,
+        mutedInfo: { muted: false }
+    }));
     session = {};
     dispatched = [];
     archiveRemoved = [];
+    invertTabOrder = false;
+    archiveAdded = [];
+    archived = new Set();
+    created = [];
     clock = 1_000_000;
     timers = [];
     removeError = undefined;
@@ -207,18 +251,21 @@ test('Undo after the tabs closed reports nothing restored, so the sidebar can re
     assert.deepEqual((await send({ action: 'undo', batchId })).restored, []);
 });
 
-test('a tab Chrome closed on its own is skipped by Undo and by the final close', async () => {
+test('a tab Chrome closed on its own is reopened by Undo and skipped by the final close', async () => {
     await start();
     const { batchId } = await clear([1, 2, 3]);
     tabs = tabs.filter(t => t.id !== 2);
-    assert.deepEqual((await send({ action: 'undo', batchId })).restored, [1, 3]);
+    const undo = await send({ action: 'undo', batchId, windowId: 7 });
+    assert.deepEqual(undo.restored, [1, 3]);
+    assert.deepEqual(undo.reopened, [100]);
+    assert.deepEqual(created, [{ url: 'https://2.test/', active: false, windowId: 7 }]);
 
     const second = await clear([1, 4]);
     tabs = tabs.filter(t => t.id !== 4);
     await advance(DUE);
     assert.deepEqual(
         tabs.map(t => t.id),
-        [3]
+        [3, 100]
     );
     assert.ok(second.batchId);
 });
@@ -366,9 +413,11 @@ test('Undo asked while Chrome is already closing the tabs reports none restored,
     const reply = await undo;
     await closing;
     assert.deepEqual(reply.restored, []);
+    // Undo then reopens the two pages Chrome closed.
+    assert.deepEqual(reply.reopened, [100, 101]);
     assert.deepEqual(
         tabs.map(t => t.id),
-        [3, 4]
+        [3, 4, 100, 101]
     );
 });
 
@@ -456,4 +505,113 @@ test('a swap a starting worker hears before it reads its record still closes the
         tabs.map(t => t.id),
         [1, 3, 4]
     );
+});
+
+test('Clean All archives each tab, in the order asked, before it hides them, and reports what it made', async () => {
+    archived.add('home https://2.test/');
+    await start();
+    const reply = await clear([3, 1, 2]);
+    assert.deepEqual(
+        archiveAdded.map(entry => entry.url),
+        ['https://3.test/', 'https://1.test/', 'https://2.test/']
+    );
+    assert.deepEqual(archiveAdded[0], { url: 'https://3.test/', name: 'Tab 3', spaceId: 'home' });
+    assert.deepEqual(reply.records, [
+        { tabId: 3, url: 'https://3.test/', spaceId: 'home', addedToArchive: true },
+        { tabId: 1, url: 'https://1.test/', spaceId: 'home', addedToArchive: true },
+        // Already in Archived: Undo must leave that entry.
+        { tabId: 2, url: 'https://2.test/', spaceId: 'home', addedToArchive: false }
+    ]);
+    assert.deepEqual(dispatched, [{ action: 'hide', tabIds: [3, 1, 2] }]);
+});
+
+test('a tab Archived cannot keep stays open and listed, and a Clear of only such tabs does nothing', async () => {
+    tabs[0].url = '';
+    await start();
+    const reply = await clear([1]);
+    assert.deepEqual(reply.records, []);
+    assert.equal(reply.batchId, undefined);
+    assert.deepEqual(
+        dispatched.map(message => message.action),
+        ['get']
+    );
+    assert.deepEqual(session[PENDING_CLEAN_KEY], []);
+});
+
+test('a failed hide takes back the archive entries Clean All made: all or nothing', async () => {
+    archived.add('home https://2.test/');
+    hideError = new Error('store unavailable');
+    await start();
+    const reply = await clear([1, 2]);
+    assert.equal(reply.success, false);
+    assert.deepEqual(archiveRemoved, [['https://1.test/', 'home']]);
+    assert.deepEqual([...archived], ['home https://2.test/']);
+    assert.deepEqual(session[PENDING_CLEAN_KEY], []);
+    await advance(DUE);
+    assert.deepEqual(
+        tabs.map(t => t.id),
+        [1, 2, 3, 4]
+    );
+});
+
+test('Undo takes the entries Clean All made out of Archived and keeps one archived before', async () => {
+    archived.add('home https://2.test/');
+    await start();
+    const { batchId } = await clear([1, 2]);
+    const reply = await send({ action: 'undo', batchId, windowId: 7 });
+    assert.deepEqual(reply.restored, [1, 2]);
+    assert.deepEqual(archiveRemoved, [['https://1.test/', 'home']]);
+    assert.deepEqual([...archived], ['home https://2.test/']);
+});
+
+test('Undo after the close reopens the pages from the records it is given, in their order', async () => {
+    await start();
+    const { batchId, records } = await clear([1, 2]);
+    await advance(DUE);
+    const reply = await send({ action: 'undo', batchId, records, windowId: 7 });
+    assert.deepEqual(reply.restored, []);
+    assert.deepEqual(reply.reopened, [100, 101]);
+    assert.deepEqual(
+        created.map(props => props.url),
+        ['https://1.test/', 'https://2.test/']
+    );
+    assert.deepEqual(
+        dispatched.filter(message => message.action === 'assign'),
+        [
+            { action: 'assign', tabId: 100, spaceId: 'home' },
+            { action: 'assign', tabId: 101, spaceId: 'home' }
+        ]
+    );
+    assert.deepEqual(archiveRemoved, [
+        ['https://1.test/', 'home'],
+        ['https://2.test/', 'home']
+    ]);
+});
+
+test('one hidden tab picked again leaves Archived in the same step', async () => {
+    await start();
+    await clear([1, 2]);
+    const reply = await send({ action: 'restoreTab', tabId: 2 });
+    assert.deepEqual(reply.restored, [2]);
+    assert.deepEqual(archiveRemoved, [['https://2.test/', 'home']]);
+});
+
+test('with the list drawn newest first, Undo reopens the pages that are gone bottom-up', async () => {
+    invertTabOrder = true;
+    await start();
+    const { batchId } = await clear([1, 2, 3]);
+    tabs = tabs.filter(t => t.id === 4);
+    await send({ action: 'undo', batchId, windowId: 7 });
+    assert.deepEqual(
+        created.map(props => props.url),
+        ['https://3.test/', 'https://2.test/', 'https://1.test/']
+    );
+});
+
+test('one hidden tab picked again keeps an entry that was in Archived before Clean All', async () => {
+    archived.add('home https://2.test/');
+    await start();
+    await clear([1, 2]);
+    assert.deepEqual((await send({ action: 'restoreTab', tabId: 2 })).restored, [2]);
+    assert.deepEqual(archiveRemoved, []);
 });
