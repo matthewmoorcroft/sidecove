@@ -1,6 +1,7 @@
 import { TOUR_KEY, tourAction } from '../shared/tour-state.js';
 import { requestArcImport } from '../shared/arc-import-request.js';
 import { readBookmarkSpaces } from './onboarding-bookmarks.js';
+import { openShortcutSettings, shortcutCard } from './shortcut-cards.js';
 const $ = id => document.getElementById(id);
 let bookmarkFolderId;
 let setupStep = 0;
@@ -89,9 +90,7 @@ $('skip').addEventListener('click', async () => {
 $('appearance').addEventListener('click', () =>
     chrome.tabs.create({ url: 'chrome://settings/appearance' }).catch(showError)
 );
-$('customize').addEventListener('click', () =>
-    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }).catch(showError)
-);
+$('customize').addEventListener('click', () => openShortcutSettings().catch(showError));
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[TOUR_KEY]) render(changes[TOUR_KEY].newValue);
 });
@@ -114,28 +113,16 @@ async function loadShortcuts() {
     ];
     $('shortcuts').replaceChildren();
     for (const [name, label, suggestion, tip] of recommendations) {
-        const card = document.createElement('li');
-        card.className = 'shortcut-card';
-        const recommendation = document.createElement('span');
-        recommendation.className = 'shortcut-label';
-        recommendation.textContent = 'Recommended';
-        const key = document.createElement('kbd');
-        key.className = 'shortcut-key';
-        key.textContent = suggestion;
-        const title = document.createElement('h3');
-        title.className = 'shortcut-title';
-        title.textContent = label;
-        const current = document.createElement('p');
-        current.className = 'shortcut-description';
-        current.textContent = `Currently set: ${commands.find(command => command.name === name)?.shortcut || 'Not assigned'}`;
-        card.append(recommendation, key, title, current);
-        if (tip) {
-            const note = document.createElement('p');
-            note.className = 'shortcut-description shortcut-tip';
-            note.textContent = tip;
-            card.append(note);
-        }
-        $('shortcuts').append(card);
+        const shortcut = commands.find(command => command.name === name)?.shortcut || 'Not assigned';
+        $('shortcuts').append(
+            shortcutCard({
+                label: 'Recommended',
+                key: suggestion,
+                title: label,
+                detail: `Currently set: ${shortcut}`,
+                tip
+            })
+        );
     }
 }
 async function loadBookmarkSpaces() {

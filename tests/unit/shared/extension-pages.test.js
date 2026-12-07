@@ -22,6 +22,7 @@ test('a page matches by its file, with an optional query or hash, and nothing lo
 test('own pages are the settings page and the setup guide only', () => {
     assert.equal(isOwnPageUrl(`${base}options.html`), true);
     assert.equal(isOwnPageUrl(`${base}installation-onboarding.html`), true);
+    assert.equal(isOwnPageUrl(`${base}whats-new.html`), true);
     assert.equal(isOwnPageUrl(`${base}sidebar.html`), false);
     assert.equal(isOwnPageUrl(`${base}tutorial-practice.html#run=1`), false);
     assert.equal(isSidePanelPage(`${base}sidebar.html`), true);

@@ -9,7 +9,7 @@ export function isExtensionPage(url, file, runtime = globalThis.chrome?.runtime)
 // The side panel itself. It is never a tab the user reads, even though tests and debugging open it in one.
 export const isSidePanelPage = url => isExtensionPage(url, 'sidebar.html');
 
-// The settings page and the setup guide: pages the user opens as tabs and keeps. They sit in the
+// The settings page, the setup guide and the "What's new" page: pages the user opens as tabs and keeps. They sit in the
 // tab list like any other tab, but Sidecove never closes them on its own (see favorite-safety.js).
-const OWN_PAGES = ['options.html', 'installation-onboarding.html'];
+const OWN_PAGES = ['options.html', 'installation-onboarding.html', 'whats-new.html'];
 export const isOwnPageUrl = (url, runtime) => OWN_PAGES.some(file => isExtensionPage(url, file, runtime));
