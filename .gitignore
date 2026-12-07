@@ -47,3 +47,7 @@ coverage/
 junit.xml
 # Local browser migration backups
 .arc-migration/
+
+# Mutation testing (npm run test:mutation)
+.stryker-tmp/
+reports/mutation/

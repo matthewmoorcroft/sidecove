@@ -61,6 +61,8 @@ export default [
             'dist-dev/',
             'node_modules/',
             'coverage/',
+            '.stryker-tmp/',
+            'reports/',
             '.arc-migration/',
             '.claude/',
             '.config/',
