@@ -1926,6 +1926,15 @@ body.popup-open .space-options-container .space-options-dropdown {
     max-width: 70ch;
     overflow-wrap: anywhere;
 }
+/* The thank-you line under Getting started's guide link: muted, like the text around it. */
+.options-support {
+    margin-top: 0.75rem;
+}
+.options-support a {
+    color: inherit;
+    font-weight: 600;
+    text-underline-offset: 3px;
+}
 .options-setting-field {
     grid-template-columns: minmax(0, 1fr) 11rem;
 }

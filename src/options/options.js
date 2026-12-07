@@ -24,6 +24,7 @@ import {
     buildColorOverrides,
     readColorOverrides
 } from '../shared/color-palette.js';
+import { supportLine } from '../shared/support-link.js';
 
 // The color pickers' ids: colorGrey for the light value, colorGreyDark for the dark one.
 function getColorPickerId(colorName, mode) {
@@ -318,6 +319,9 @@ function setupAutoSave() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    // A quiet thank-you line in Getting started, under the guide link, near the top of the page.
+    const support = supportLine(document, 'options-description options-support');
+    if (support) document.querySelector('#gettingStartedHeading').parentElement.append(support);
     restoreOptions();
     setupAdvancedOptions();
     setupAutoSave();

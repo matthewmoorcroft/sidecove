@@ -109,3 +109,12 @@
         flex-basis: 100%;
     }
 }
+.whats-new-thanks {
+    font-size: 14px;
+    margin: -8px 0 0;
+}
+.whats-new-thanks a {
+    color: #804650;
+    font-weight: 600;
+    text-underline-offset: 3px;
+}
