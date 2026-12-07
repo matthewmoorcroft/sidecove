@@ -1,5 +1,7 @@
+import { MESSAGE_TYPES, isMessageType } from '../shared/messages.js';
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message.target !== 'offscreen' || message.type !== 'copyToClipboard') return false;
+    if (message?.target !== 'offscreen' || !isMessageType(message, MESSAGE_TYPES.copyToClipboard)) return false;
     try {
         const textarea = document.createElement('textarea');
         textarea.value = message.text || '';

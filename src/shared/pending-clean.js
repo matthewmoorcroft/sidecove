@@ -1,6 +1,8 @@
+import { MESSAGE_TYPES } from './messages.js';
+
 // Clean All hides the tabs it clears for the length of the Undo toast, then closes them. The
 // sidebar and the service worker agree on this message and on how long the toast lasts.
-export const PENDING_CLEAN_MESSAGE = 'pendingClean';
+export const PENDING_CLEAN_MESSAGE = MESSAGE_TYPES.pendingClean.name;
 export const UNDO_WINDOW_MS = 8000;
 // The toast starts a moment after the worker's clock does; the extra time keeps a click on
 // Undo in the last instant from finding the tabs already closed.

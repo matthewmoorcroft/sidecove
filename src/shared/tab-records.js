@@ -1,4 +1,5 @@
 import { Logger } from './logger.js';
+import { MESSAGE_TYPES } from './messages.js';
 
 // Three records kept per open tab, keyed by Chrome's tab id. The key names and shapes are stored
 // contracts. Favorite links: { pinnedUrl, bookmarkId }. Custom names: { name, originalDomain }.
@@ -7,7 +8,7 @@ export const TAB_LINKS_KEY = 'pinnedTabStatesById';
 export const TAB_NAMES_KEY = 'tabNameOverridesById';
 export const TAB_ACTIVITY_KEY = 'tabLastActivity';
 export const TAB_RECORD_KEYS = [TAB_LINKS_KEY, TAB_NAMES_KEY, TAB_ACTIVITY_KEY];
-export const TAB_RECORDS_MESSAGE = 'tabRecords';
+export const TAB_RECORDS_MESSAGE = MESSAGE_TYPES.tabRecords.name;
 
 const without = (map, tabId) => {
     if (!(tabId in map)) return null;
