@@ -1,0 +1,37 @@
+{
+    "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+    "mutate": [
+        "src/shared/tab-records.js",
+        "src/shared/restore-records.js",
+        "src/shared/space-membership.js",
+        "src/shared/link-tab-placement.js",
+        "src/shared/invariants.js",
+        "src/shared/pending-clean.js",
+        "src/shared/favorite-safety.js",
+        "src/sidebar/features/delete-undo/bookmark-tree-undo.js"
+    ],
+    "testRunner": "command",
+    "commandRunner": {
+        "command": "node --test tests/unit/shared/tab-records.test.js tests/unit/shared/restore-records.test.js tests/unit/shared/space-membership.test.js tests/unit/shared/link-tab-placement.test.js tests/unit/shared/invariants.test.js tests/unit/shared/pending-clean.test.js tests/unit/shared/favorite-safety.test.js tests/unit/sidebar/features/delete-undo/bookmark-tree-undo.test.js"
+    },
+    "coverageAnalysis": "off",
+    "concurrency": 2,
+    "timeoutMS": 20000,
+    "reporters": [
+        "clear-text",
+        "html",
+        "json"
+    ],
+    "htmlReporter": {
+        "fileName": "reports/mutation/index.html"
+    },
+    "jsonReporter": {
+        "fileName": "reports/mutation/mutation.json"
+    },
+    "thresholds": {
+        "high": 80,
+        "low": 60,
+        "break": null
+    },
+    "tempDirName": ".stryker-tmp"
+}

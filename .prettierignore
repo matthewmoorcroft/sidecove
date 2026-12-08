@@ -10,3 +10,5 @@ public/
 *.yml
 *.yaml
 .arc-migration/
+.stryker-tmp/
+reports/
