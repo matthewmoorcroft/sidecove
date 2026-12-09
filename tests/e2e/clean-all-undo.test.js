@@ -65,8 +65,10 @@ async function spaceIdOf(p, name) {
     );
 }
 
+// Waits for the page to load: Clear leaves out a tab that has no address yet, as one still
+// loading does, so a quick click would find it missing from the clear.
 async function openHttpTab(p, spaceId, name, { active = false } = {}) {
-    return p.evaluate(
+    const id = await p.evaluate(
         async ({ url, spaceId, active }) => {
             const tab = await chrome.tabs.create({ url, active });
             await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: tab.id, spaceId });
@@ -74,6 +76,8 @@ async function openHttpTab(p, spaceId, name, { active = false } = {}) {
         },
         { url: `${base}/${name}`, spaceId, active }
     );
+    await p.waitForFunction(async id => (await chrome.tabs.get(id)).status === 'complete', { polling: 100 }, id);
+    return id;
 }
 
 // Chrome will not let the extension open a file URL without file access, which is the bug;

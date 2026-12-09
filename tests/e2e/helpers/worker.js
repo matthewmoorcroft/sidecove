@@ -22,6 +22,9 @@ export const workerRunning = (browser, extensionId) =>
  * @param {import('puppeteer').Page} page any page, to reach DevTools through
  */
 export async function stopWorker(browser, extensionId, page) {
+    // Chrome stops only an idle worker; stopping one while a panel's change is on its way to it
+    // makes that panel restore what was saved and show an alert, which no real stop would cause.
+    if (page.url().startsWith(`chrome-extension://${extensionId}/`)) await letChangesLand(page);
     const cdp = await page.createCDPSession();
     try {
         await cdp.send('ServiceWorker.enable');
@@ -31,4 +34,21 @@ export async function stopWorker(browser, extensionId, page) {
     }
     for (let i = 0; i < 50 && workerRunning(browser, extensionId); i++) await sleep(100);
     if (workerRunning(browser, extensionId)) throw new Error('The service worker did not stop');
+}
+
+// Waits until the worker has answered everything sent to it so far (its space requests run one at
+// a time) and the saved spaces have stayed the same for a moment.
+async function letChangesLand(page) {
+    const saved = () =>
+        page.evaluate(async () => {
+            await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+            return JSON.stringify((await chrome.storage.local.get('spaces')).spaces);
+        });
+    let before = await saved();
+    for (let i = 0; i < 20; i++) {
+        await sleep(250);
+        const now = await saved();
+        if (now === before) return;
+        before = now;
+    }
 }

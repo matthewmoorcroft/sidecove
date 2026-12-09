@@ -7,6 +7,7 @@ import { stopWorker } from './helpers/worker.js';
 // and checks the flow ends as it does when the worker keeps running.
 let server, base, browser, extensionId, page;
 let spaceCount = 0;
+const dialogs = [];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The Undo window is 8 seconds and the worker adds half a second before it closes.
 const AFTER_UNDO_WINDOW = 9500;
@@ -76,8 +77,24 @@ beforeAll(async () => {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
     ({ browser, extensionId } = await launchBrowserWithExtension());
+    // An alert left open stops every Sidecove page, so the rest of the file would only time out.
+    // Each one is closed at once and fails the test that raised it.
+    const watch = async target => {
+        const opened = await target.page().catch(() => null);
+        opened?.on('dialog', dialog => {
+            dialogs.push(`${dialog.type()}: ${dialog.message()}`);
+            dialog.dismiss().catch(() => {});
+        });
+    };
+    for (const target of browser.targets()) await watch(target);
+    browser.on('targetcreated', watch);
     page = await openSidebar(browser, extensionId);
 }, 60000);
+
+afterEach(() => {
+    const raised = dialogs.splice(0);
+    expect(raised).toEqual([]);
+});
 
 afterAll(async () => {
     await browser?.close();
