@@ -34,7 +34,8 @@ echo "==> Making sure Puppeteer's Chrome for Testing is downloaded"
 npx puppeteer browsers install chrome
 # An interrupted download can leave a folder that counts as installed but cannot start, which
 # would fail every test within seconds.
-CHROME="$(node -e 'import("puppeteer").then(p => console.log(p.default.executablePath()))')"
+# Puppeteer 26 answers executablePath() with a Promise; awaiting also takes a plain answer.
+CHROME="$(node -e 'import("puppeteer").then(async p => console.log(await p.default.executablePath()))')"
 if ! "$CHROME" --version >/dev/null 2>&1; then
   echo "Puppeteer's Chrome at $CHROME does not start. Delete its version folder under the Puppeteer cache (PUPPETEER_CACHE_DIR, default ~/.cache/puppeteer) and run this again." >&2
   exit 1
