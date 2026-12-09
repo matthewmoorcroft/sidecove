@@ -97,6 +97,9 @@ test('Undo after Delete Space brings the space back with its id, its favorites a
         return tab.id;
     }, spaceId);
     await page.reload();
+    // Delete closes the tabs the panel lists for the space, so let the panel finish loading
+    // them first; the button is drawn a moment before that.
+    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', { polling: 50 });
     await page.waitForSelector(`.space[data-space-id="${spaceId}"] .delete-space-btn`);
     await page.$eval(`.space[data-space-id="${spaceId}"] .delete-space-btn`, el => el.click());
     await page.waitForFunction(

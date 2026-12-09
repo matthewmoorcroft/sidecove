@@ -20,8 +20,10 @@ const isOpen = tabId =>
         tabId
     );
 
+// Waits for the page to load: Archived keeps a tab by its address, which a tab still loading
+// does not have yet.
 async function openTab(path, spaceId) {
-    return page.evaluate(
+    const id = await page.evaluate(
         async ({ url, spaceId }) => {
             const tab = await chrome.tabs.create({ url, active: false });
             await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: tab.id, spaceId });
@@ -29,6 +31,8 @@ async function openTab(path, spaceId) {
         },
         { url: `${base}/${path}`, spaceId }
     );
+    await page.waitForFunction(async id => (await chrome.tabs.get(id)).status === 'complete', { polling: 100 }, id);
+    return id;
 }
 
 async function showSpace(name) {
@@ -97,6 +101,15 @@ const ownersOf = url =>
         const tabs = (await chrome.tabs.query({})).filter(t => t.url === url);
         return tabs.map(t => spaces.find(s => s.temporaryTabs.includes(t.id))?.name).sort();
     }, url);
+// A restored tab opens before the worker files it in its space, so give the filing a moment.
+async function ownersOnceFiled(url, expected) {
+    let owners = await ownersOf(url);
+    for (let i = 0; i < 50 && JSON.stringify(owners) !== JSON.stringify(expected); i++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        owners = await ownersOf(url);
+    }
+    return owners;
+}
 
 beforeAll(async () => {
     server = createServer((req, res) => {
@@ -186,13 +199,13 @@ test('the same page archived from two spaces can be restored to each', async () 
         { polling: 100 },
         url
     );
-    expect(await ownersOf(url)).toEqual(['Work']);
+    expect(await ownersOnceFiled(url, ['Work'])).toEqual(['Work']);
     await restoreFromArchived(url);
     await page.waitForFunction(
         url => chrome.tabs.query({ url }).then(tabs => tabs.length === 2),
         { polling: 100 },
         url
     );
-    expect(await ownersOf(url)).toEqual(['Home', 'Work']);
+    expect(await ownersOnceFiled(url, ['Home', 'Work'])).toEqual(['Home', 'Work']);
     expect((await archived()).filter(([entry]) => entry === url)).toEqual([]);
 });
