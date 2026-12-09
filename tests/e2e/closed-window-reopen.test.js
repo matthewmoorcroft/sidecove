@@ -677,6 +677,13 @@ describe('restarting Chrome', () => {
             const { windowId } = await d.openWindow(names);
             await d.closeWindow(windowId);
             await d.waitForReopened(names, mainWindowId);
+            // A reopened tab has no address until its page starts loading; wait for all three.
+            await page.waitForFunction(
+                async urls =>
+                    (await chrome.tabs.query({})).filter(tab => urls.includes(tab.url)).length === urls.length,
+                { polling: 100, timeout: 10000 },
+                names.map(urlOf)
+            );
             orderBefore = await page.evaluate(async urls => {
                 const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
                 const tabs = await chrome.tabs.query({});
