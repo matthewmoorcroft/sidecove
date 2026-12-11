@@ -51,7 +51,7 @@ test('an update after setup was finished opens the What’s new page once, not t
 
         const updated = updateVersion(manifestVersion(folders.extensionDir));
         install(dist, updated);
-        expect(await browser.installExtension(folders.extensionDir)).toBe(extensionId);
+        expect((await browser.installExtension(folders.extensionDir)).id).toBe(extensionId);
         const target = await browser.waitForTarget(target => target.url().startsWith(pageUrl(extensionId)), {
             timeout: 15000
         });

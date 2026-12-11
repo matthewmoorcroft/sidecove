@@ -882,6 +882,13 @@ describe('Tab Management', () => {
                     }
                     return ids;
                 }, url);
+                // Pin Tab saves the page's address, which a tab still loading does not have yet.
+                await sidebarPage.waitForFunction(
+                    async ids =>
+                        (await Promise.all(ids.map(id => chrome.tabs.get(id)))).every(t => t.status === 'complete'),
+                    { polling: 100 },
+                    [open, active, unloaded]
+                );
                 await sidebarPage.reload();
                 await pin(open);
                 await pin(active);

@@ -74,7 +74,7 @@ async function openCustom() {
 }
 
 async function typeHex(hex) {
-    await page.click(`${MENU} .custom-color-hex`, { clickCount: 3 });
+    await page.click(`${MENU} .custom-color-hex`, { count: 3 });
     await page.keyboard.type(hex);
 }
 
@@ -364,7 +364,7 @@ test('the space button’s Theme Color opens the same circles, wheel and picker'
     // The wheel opens the picker in the popover, which stays inside the panel.
     await page.click(`${POPOVER} .custom-color-swatch`);
     await page.waitForSelector(`${POPOVER} .custom-color-picker`, { visible: true });
-    await page.click(`${POPOVER} .custom-color-hex`, { clickCount: 3 });
+    await page.click(`${POPOVER} .custom-color-hex`, { count: 3 });
     await page.keyboard.type('#6A4C93');
     await waitForStored('purple', '#6a4c93');
     await panelBackground(rgb(readableSurface('#6a4c93', 'light')));
@@ -455,7 +455,7 @@ test('the New Space form’s wheel opens the picker, and a custom colour is kept
     });
     expect(card.top).toBeGreaterThanOrEqual(0);
     expect(card.bottom).toBeLessThanOrEqual(card.height);
-    await page.click(`${FORM} .custom-color-hex`, { clickCount: 3 });
+    await page.click(`${FORM} .custom-color-hex`, { count: 3 });
     await page.keyboard.type('#6A4C93');
     await page.click(`${FORM} .custom-color-back`);
     await page.waitForSelector(`${FORM} .create-space-container`, { visible: true });
