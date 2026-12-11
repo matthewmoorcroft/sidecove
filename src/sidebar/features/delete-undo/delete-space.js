@@ -3,6 +3,7 @@ import { LocalStorage } from '../../../shared/localstorage.js';
 import { spaceForActivation } from '../../../shared/space-membership.js';
 import { reopenClosedTabs } from '../../../shared/reopen-tabs.js';
 import { keepFolder, remakeFolder } from './bookmark-tree-undo.js';
+import { pagesToReopen } from './space-pages.js';
 
 // Delete Space: its bookmark folder and its registry entry go, and its open tabs close. A toast
 // then offers Undo, which brings the space back with the same id, colour and icon (so Archived
@@ -56,10 +57,7 @@ async function keepSpace(space, folderId, spaces) {
             folder: await keepFolder(chrome, folderId),
             entry: (await LocalStorage.getSpaceRegistry())[folderId] || null,
             index: spaces.indexOf(space),
-            tabs: space.temporaryTabs
-                .map(id => tabs.get(id))
-                .filter(tab => tab?.url)
-                .map(tab => ({ url: tab.url, spaceId: space.id, addedToArchive: false }))
+            tabs: pagesToReopen(space, tabs)
         };
     } catch (error) {
         Logger.warn('Could not keep the space for Undo:', error);
