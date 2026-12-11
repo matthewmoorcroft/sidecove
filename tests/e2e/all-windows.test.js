@@ -309,6 +309,13 @@ test('closing a duplicated tab from the list closes only that tab, not its origi
     const url = `${base}/duplicated`;
     const original = await page.evaluate(async url => (await chrome.tabs.create({ url, active: false })).id, url);
     await page.waitForSelector(rowSelector(original));
+    // A tab duplicated while it is still loading gives a copy with no address at all, so let the
+    // page load first.
+    await page.waitForFunction(
+        async id => (await chrome.tabs.get(id)).status === 'complete',
+        { polling: 100 },
+        original
+    );
     const copy = await page.evaluate(async id => (await chrome.tabs.duplicate(id)).id, original);
     await page.waitForSelector(rowSelector(copy));
     expect(await rowsOfPage(url)).toBe(2);
