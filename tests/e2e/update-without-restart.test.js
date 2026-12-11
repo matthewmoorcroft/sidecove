@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import puppeteer from 'puppeteer';
 import { openSidebar } from './helpers/extension-helper.js';
 import {
     cases,
@@ -8,6 +7,7 @@ import {
     folders,
     install,
     installPrevious,
+    launchUpdatable,
     manifestVersion,
     snapshot,
     updateVersion,
@@ -35,22 +35,6 @@ beforeAll(async () => {
 afterAll(() => new Promise(resolve => server.close(resolve)));
 
 const PATHS = ['mid-home', 'mid-work', 'mid-pin'];
-
-// Chrome with the extension loaded through DevTools, so the test can load its folder again later.
-async function launchUpdatable() {
-    const browser = await puppeteer.launch({
-        headless: process.env.HEADED === 'true' || process.env.DEBUG === 'true' ? false : 'new',
-        pipe: true,
-        enableExtensions: [folders.extensionDir],
-        userDataDir: folders.profileDir,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
-    });
-    const worker = await browser.waitForTarget(
-        target => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
-        { timeout: 20000 }
-    );
-    return { browser, extensionId: new URL(worker.url()).host };
-}
 
 // Where each page's tab is: its id, its space and section, its custom name and its favorite link.
 const layout = (page, base) =>

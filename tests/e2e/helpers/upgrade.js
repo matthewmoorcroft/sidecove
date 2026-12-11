@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer';
 
 export const FALLBACK_PREVIOUS_VERSION = '1.1.0';
 export const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../dist');
@@ -88,6 +89,29 @@ export function installUpdate(version) {
     // replaced, so the new background code would not run. A store update installs the new
     // worker; dropping the cache gives the same here. Settings and bookmarks live elsewhere.
     fs.rmSync(path.join(folders.profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
+}
+
+// Puts any build's files in place as an update to the given version, dropping the cached worker
+// as installUpdate does. A store rollback is this: an earlier build under a higher version.
+export function installBuild(from, version) {
+    install(from, version);
+    fs.rmSync(path.join(folders.profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
+}
+
+// Chrome with the extension loaded through DevTools, so the test can load its folder again later.
+export async function launchUpdatable() {
+    const browser = await puppeteer.launch({
+        headless: process.env.HEADED === 'true' || process.env.DEBUG === 'true' ? false : 'new',
+        pipe: true,
+        enableExtensions: [folders.extensionDir],
+        userDataDir: folders.profileDir,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+    });
+    const worker = await browser.waitForTarget(
+        target => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
+        { timeout: 20000 }
+    );
+    return { browser, extensionId: new URL(worker.url()).host };
 }
 
 // Makes a space called Work in the panel, in a way every release's panel supports.
