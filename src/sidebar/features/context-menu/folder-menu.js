@@ -11,11 +11,14 @@ import { keepFolder, remakeFolder } from '../delete-undo/bookmark-tree-undo.js';
 // canCreateFolder, createNewFolder, showFolderIconPicker, moveToSpace and deleteFolder.
 export async function showFolderMenu(folderElement, x, y, isCurrent, deps) {
     const { chrome } = deps;
-    const spaceElement = folderElement.closest('.space');
-    const spaceFolder = await deps.getSpaceBookmarkFolder(deps.space);
+    // Read the row's place before the first await: a redraw during the reads below takes the row
+    // out of the list, and a detached row has no space and no parent folder.
+    const currentSpaceId = folderElement.closest('.space')?.dataset.spaceId;
+    const parentFolderId = folderElement.parentElement?.closest('.folder')?.dataset.bookmarkId;
     const folderId = folderElement.dataset.bookmarkId;
+    const spaceFolder = await deps.getSpaceBookmarkFolder(deps.space);
     const canCreate = Boolean(folderId) && (await deps.canCreateFolder(spaceFolder.id, folderId));
-    const parentId = String(folderElement.parentElement.closest('.folder')?.dataset.bookmarkId || spaceFolder.id);
+    const parentId = String(parentFolderId || spaceFolder.id);
     // Folders render in bookmark order whatever the invert setting.
     const siblings = await chrome.bookmarks.getChildren(parentId);
     if (!isCurrent()) return;
@@ -45,7 +48,7 @@ export async function showFolderMenu(folderElement, x, y, isCurrent, deps) {
         // The whole folder moves, as when it is dropped on a space chip, and you follow it.
         moveEntries: folderMoveEntries({
             spaces: deps.spaces,
-            currentSpaceId: spaceElement?.dataset.spaceId,
+            currentSpaceId,
             onMove: deps.moveToSpace
         }),
         actions: {

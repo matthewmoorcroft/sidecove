@@ -1693,6 +1693,61 @@ describe('Bookmarks and Pinned Tabs', () => {
             }
         });
 
+        // The bug behind an intermittent failure of the Change Folder Icon test: a redraw while the menu
+        // was being built left it without a parent row, and no menu opened.
+        test('A folder menu still opens when the list redraws while it is being built', async () => {
+            try {
+                const [id, neighbour] = await createFolders(['Redraw fixture', 'Redraw fixture neighbour']);
+                await sidebarPage.$eval(`${folder(id)} > .folder-header`, el => {
+                    // Holds the menu's first bookmark read until a redraw has replaced the row it opened on.
+                    window.__bookmarksGet = chrome.bookmarks.get;
+                    const get = chrome.bookmarks.get.bind(chrome.bookmarks);
+                    const row = el.closest('.folder');
+                    let held = false;
+                    chrome.bookmarks.get = async (...args) => {
+                        if (!held) {
+                            held = true;
+                            const start = Date.now();
+                            while (row.isConnected && Date.now() - start < 10000) {
+                                await new Promise(resolve => setTimeout(resolve, 20));
+                            }
+                            window.__redrawSeen = !row.isConnected;
+                        }
+                        return get(...args);
+                    };
+                    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+                });
+                // A bookmark change makes the panel redraw the whole list.
+                await sidebarPage.evaluate(
+                    id => chrome.bookmarks.update(id, { title: 'Redraw fixture moved on' }),
+                    neighbour
+                );
+                await waitForCondition(
+                    () => sidebarPage.evaluate(() => window.__redrawSeen !== undefined),
+                    15000,
+                    'the menu build was never released'
+                );
+                expect(await sidebarPage.evaluate(() => window.__redrawSeen)).toBe(true);
+                await sidebarPage.waitForSelector('.context-menu-item', { timeout: 5000 });
+
+                await clickMenuItem('Change Folder Icon…');
+                await sidebarPage.waitForSelector('#spaceIconPicker .space-icon-choice');
+                expect(await sidebarPage.$eval('#spaceIconPicker', el => el.getAttribute('aria-label'))).toBe(
+                    'Icon for Redraw fixture'
+                );
+                await sidebarPage.keyboard.press('Escape');
+            } catch (error) {
+                await takeScreenshotOnFailure(sidebarPage, 'folder-menu-redraw-failure');
+                throw error;
+            } finally {
+                await sidebarPage.evaluate(() => {
+                    if (window.__bookmarksGet) chrome.bookmarks.get = window.__bookmarksGet;
+                    delete window.__bookmarksGet;
+                    delete window.__redrawSeen;
+                });
+            }
+        });
+
         test('Delete Folder also removes its stored icon', async () => {
             try {
                 const [id] = await createFolders(['Icon delete fixture']);
