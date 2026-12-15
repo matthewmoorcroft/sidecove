@@ -77,28 +77,10 @@ export async function launchBrowserWithExtension(options = {}) {
         }
     }
 
-    // Method 3: Try to get ID from chrome://extensions page
     if (!extensionId) {
-        const page = await browser.newPage();
-        await page.goto('chrome://extensions/');
-        await page.waitForTimeout(1000);
-
-        extensionId = await page.evaluate(() => {
-            const cards = document.querySelectorAll('extensions-item');
-            for (const card of cards) {
-                const nameEl = card.shadowRoot.querySelector('#name');
-                if (nameEl && nameEl.textContent.includes('Sidecove')) {
-                    return card.id;
-                }
-            }
-            return null;
-        });
-
-        await page.close();
-    }
-
-    if (!extensionId) {
-        throw new Error('Extension not loaded properly. Make sure the extension is built in dist/ directory.');
+        // The caller never gets the browser, so a Chrome left open here would keep the profile locked.
+        await browser.close();
+        throw new Error(`Extension not loaded properly from ${extensionPath}. Make sure the extension is built there.`);
     }
 
     // Installing (or updating) opens the setup guide in a tab, and Sidecove lists its own pages
