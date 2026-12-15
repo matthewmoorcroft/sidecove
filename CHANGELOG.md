@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Pinned pages now drop in the row you point to.** When the top bar wraps, dragging a pin or adding a tab to a lower row no longer puts it in the first row. No new permissions.
+
 ## 1.5.1
 
 A folder's right-click menu that opens every time. No new permissions.

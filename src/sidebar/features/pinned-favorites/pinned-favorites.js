@@ -1,3 +1,4 @@
+import { pinDropTarget } from './pin-drop-target.js';
 import { spaceRequest } from '../../../shared/space-client.js';
 import { Utils } from '../../../shared/utils.js';
 import { Logger } from '../../../shared/logger.js';
@@ -21,7 +22,6 @@ export function createPinnedFavorites({
     getActiveSpaceId,
     clearAllActiveStates,
     clearSelection,
-    getDragAfterElementFavicon,
     getDropPosition,
     showDropIndicator,
     hideAllDropIndicators
@@ -197,7 +197,7 @@ export function createPinnedFavorites({
                 // Show drop indicator for horizontal favicons
                 const draggingElement = document.querySelector('.dragging');
                 if (draggingElement) {
-                    const afterElement = getDragAfterElementFavicon(pinnedFavicons, e.clientX);
+                    const afterElement = pinDropTarget(pinnedFavicons, e);
                     if (afterElement) {
                         // Check if this is a placeholder (empty container)
                         if (afterElement.classList.contains('pinned-placeholder-container')) {
@@ -246,7 +246,7 @@ export function createPinnedFavorites({
 
                     // If dragging a pinned favicon to reorder, handle positioning
                     if (draggingElement.classList.contains('pinned-favicon')) {
-                        const afterElement = getDragAfterElementFavicon(pinnedFavicons, e.clientX);
+                        const afterElement = pinDropTarget(pinnedFavicons, e);
                         if (afterElement) {
                             // Check if this is a placeholder (empty container)
                             if (afterElement.classList.contains('pinned-placeholder-container')) {
@@ -289,7 +289,7 @@ export function createPinnedFavorites({
                         await updatePinnedFavicons();
                     } else {
                         // Dragging a regular tab to make it pinned
-                        const afterElement = getDragAfterElementFavicon(pinnedFavicons, e.clientX);
+                        const afterElement = pinDropTarget(pinnedFavicons, e);
                         let targetIndex = 0; // Default to index 0 for empty containers
                         let position = null;
 
