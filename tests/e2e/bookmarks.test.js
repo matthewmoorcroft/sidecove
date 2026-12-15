@@ -1550,8 +1550,14 @@ describe('Bookmarks and Pinned Tabs', () => {
             }, ids);
 
         async function openFolderMenu(id) {
-            await sidebarPage.$eval(`${folder(id)} > .folder-header`, el =>
-                el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+            // One evaluate finds the row and right-clicks it. $eval takes two round trips, and a redraw
+            // between them leaves the event on a row no longer in the page, so no menu opens.
+            await sidebarPage.evaluate(
+                selector =>
+                    document
+                        .querySelector(selector)
+                        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+                `${folder(id)} > .folder-header`
             );
             await sidebarPage.waitForSelector('.context-menu-item');
         }
@@ -1693,30 +1699,33 @@ describe('Bookmarks and Pinned Tabs', () => {
             }
         });
 
-        // The bug behind an intermittent failure of the Change Folder Icon test: a redraw while the menu
-        // was being built left it without a parent row, and no menu opened.
+        // A redraw while the menu was being built left its row without a parent, and no menu opened.
         test('A folder menu still opens when the list redraws while it is being built', async () => {
             try {
                 const [id, neighbour] = await createFolders(['Redraw fixture', 'Redraw fixture neighbour']);
-                await sidebarPage.$eval(`${folder(id)} > .folder-header`, el => {
-                    // Holds the menu's first bookmark read until a redraw has replaced the row it opened on.
-                    window.__bookmarksGet = chrome.bookmarks.get;
-                    const get = chrome.bookmarks.get.bind(chrome.bookmarks);
-                    const row = el.closest('.folder');
-                    let held = false;
-                    chrome.bookmarks.get = async (...args) => {
-                        if (!held) {
-                            held = true;
-                            const start = Date.now();
-                            while (row.isConnected && Date.now() - start < 10000) {
-                                await new Promise(resolve => setTimeout(resolve, 20));
+                await sidebarPage.evaluate(
+                    selector => {
+                        const el = document.querySelector(selector);
+                        // Holds the menu's first bookmark read until a redraw has replaced the row it opened on.
+                        window.__bookmarksGet = chrome.bookmarks.get;
+                        const get = chrome.bookmarks.get.bind(chrome.bookmarks);
+                        const row = el.closest('.folder');
+                        let held = false;
+                        chrome.bookmarks.get = async (...args) => {
+                            if (!held) {
+                                held = true;
+                                const start = Date.now();
+                                while (row.isConnected && Date.now() - start < 10000) {
+                                    await new Promise(resolve => setTimeout(resolve, 20));
+                                }
+                                window.__redrawSeen = !row.isConnected;
                             }
-                            window.__redrawSeen = !row.isConnected;
-                        }
-                        return get(...args);
-                    };
-                    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-                });
+                            return get(...args);
+                        };
+                        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+                    },
+                    `${folder(id)} > .folder-header`
+                );
                 // A bookmark change makes the panel redraw the whole list.
                 await sidebarPage.evaluate(
                     id => chrome.bookmarks.update(id, { title: 'Redraw fixture moved on' }),
