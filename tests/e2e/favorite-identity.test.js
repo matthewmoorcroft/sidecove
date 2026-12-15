@@ -54,6 +54,12 @@ beforeAll(async () => {
         await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: a.id, spaceId: space.id });
         return { a: a.id, spaceId: space.id, folderId: space.bookmarkFolderId };
     }, url);
+    // Pin Tab saves the page's address, which a tab still loading does not have yet.
+    await page.waitForFunction(
+        async id => (await chrome.tabs.get(id)).status === 'complete',
+        { polling: 100 },
+        fixture.a
+    );
     await page.reload();
     await page.waitForSelector(row(fixture.a));
 });

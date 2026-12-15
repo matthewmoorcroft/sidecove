@@ -155,7 +155,7 @@ test.each(cases)(
 
             const updatedVersion = updateVersion(manifestVersion(folders.extensionDir));
             install(dist, updatedVersion);
-            expect(await browser.installExtension(folders.extensionDir)).toBe(extensionId);
+            expect((await browser.installExtension(folders.extensionDir)).id).toBe(extensionId);
             // The old panel page closed with the old version.
             page = await openSidebar(browser, extensionId);
             await page.waitForFunction(

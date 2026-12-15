@@ -37,8 +37,10 @@ const spaceIds = () =>
         (await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' })).spaces.map(s => s.id)
     );
 
+// Waits for the page to load: Clear archives a tab by its address, which a tab still loading
+// does not have yet.
 async function openTab(path, spaceId) {
-    return page.evaluate(
+    const id = await page.evaluate(
         async ({ url, spaceId }) => {
             const tab = await chrome.tabs.create({ url, active: false });
             await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: tab.id, spaceId });
@@ -46,6 +48,8 @@ async function openTab(path, spaceId) {
         },
         { url: `${base}/${path}`, spaceId }
     );
+    await page.waitForFunction(async id => (await chrome.tabs.get(id)).status === 'complete', { polling: 100 }, id);
+    return id;
 }
 
 beforeAll(async () => {
