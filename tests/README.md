@@ -44,6 +44,7 @@ tests/
 │   ├── dark-contrast.test.js      # Dark-mode text meets WCAG AA in every space colour (the 11 of the menu and extreme custom colours); light mode no worse than today's eight
 │   ├── space-colors.test.js       # The colour menu, its Custom color circle and picker and dark-mode swatches
 │   ├── upgrade.test.js            # Updating from the latest release keeps user data
+│   ├── rollback.test.js           # Rolling back from this build to the latest release keeps user data
 │   ├── *.test.js                  # Other feature suites
 │   ├── setup.js                   # Per-suite setup
 │   ├── global-setup.js            # Global setup
@@ -197,7 +198,7 @@ test('should create a new space', async () => {
 
 - `HEADED=true` (or `DEBUG=true`) - Show the browser instead of running headless
 - `SIDECOVE_TEST_EXTENSION_PATH` - Path to the built extension for suites that launch through `launchBrowserWithExtension()` (default: `./dist`). `global-setup.js` and `upgrade.test.js` always use `./dist`.
-- `SIDECOVE_PREVIOUS_BUILD` - `dist/` folders of earlier releases for `upgrade.test.js`, separated by the path delimiter (`:` on macOS and Linux, `;` on Windows)
+- `SIDECOVE_PREVIOUS_BUILD` - `dist/` folders of earlier releases for `upgrade.test.js` and `rollback.test.js` (which rolls back to the newest of them), separated by the path delimiter (`:` on macOS and Linux, `;` on Windows)
 - `CI` - Running in CI environment
 
 ### Jest Configuration

@@ -9,6 +9,7 @@ import {
     launchUpdatable,
     manifestVersion,
     newer,
+    previousBuilds,
     snapshot,
     updateVersion,
     useUpgradeFolders
@@ -20,7 +21,6 @@ import {
 // Without SIDECOVE_PREVIOUS_BUILD the earlier build is this one, which still checks the path.
 useUpgradeFolders();
 
-const previousBuilds = (process.env.SIDECOVE_PREVIOUS_BUILD || '').split(/[:;]/).filter(Boolean);
 const latest = previousBuilds.reduce(
     (best, dir) => (!best || newer(manifestVersion(dir), manifestVersion(best)) ? dir : best),
     null
@@ -66,39 +66,43 @@ test(`rolling back to ${manifestVersion(rollbackTo)} keeps spaces, folders, favo
     try {
         let page = await openSidebar(browser, extensionId);
         await createWorkSpace(page);
-        await page.evaluate(async base => {
-            const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
-            const home = spaces.find(s => s.name !== 'Work');
-            const work = spaces.find(s => s.name === 'Work');
-            const tabs = {};
-            for (const path of ['back-home', 'back-work', 'back-pin']) {
-                tabs[path] = await chrome.tabs.create({ url: `${base}/${path}`, active: false });
-                for (let i = 0; i < 100 && (await chrome.tabs.get(tabs[path].id)).status !== 'complete'; i++)
-                    await sleep(100);
-            }
-            for (const [path, space] of [
-                ['back-home', home],
-                ['back-work', work],
-                ['back-pin', work]
-            ])
-                await chrome.runtime.sendMessage({
-                    type: 'spaceStore',
-                    action: 'assign',
-                    tabId: tabs[path].id,
-                    spaceId: space.id
+        await page.evaluate(
+            async (base, paths) => {
+                const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+                const home = spaces.find(s => s.name !== 'Work');
+                const work = spaces.find(s => s.name === 'Work');
+                const tabs = {};
+                for (const path of paths) {
+                    tabs[path] = await chrome.tabs.create({ url: `${base}/${path}`, active: false });
+                    for (let i = 0; i < 100 && (await chrome.tabs.get(tabs[path].id)).status !== 'complete'; i++)
+                        await sleep(100);
+                }
+                for (const [path, space] of [
+                    ['back-home', home],
+                    ['back-work', work],
+                    ['back-pin', work]
+                ])
+                    await chrome.runtime.sendMessage({
+                        type: 'spaceStore',
+                        action: 'assign',
+                        tabId: tabs[path].id,
+                        spaceId: space.id
+                    });
+                // A folder with a favorite, a setting and an archived page, in shapes every release saves.
+                const folder = await chrome.bookmarks.create({ parentId: work.bookmarkFolderId, title: 'Reading' });
+                await chrome.bookmarks.create({ parentId: folder.id, title: 'Article', url: `${base}/article` });
+                await chrome.storage.sync.set({ invertTabOrder: true });
+                await chrome.storage.local.set({
+                    archivedTabs: [
+                        { url: 'https://example.com/archived', name: 'Archived page', spaceId: work.id, archivedAt: 1 }
+                    ]
                 });
-            // A folder with a favorite, a setting and an archived page, in shapes every release saves.
-            const folder = await chrome.bookmarks.create({ parentId: work.bookmarkFolderId, title: 'Reading' });
-            await chrome.bookmarks.create({ parentId: folder.id, title: 'Article', url: `${base}/article` });
-            await chrome.storage.sync.set({ invertTabOrder: true });
-            await chrome.storage.local.set({
-                archivedTabs: [
-                    { url: 'https://example.com/archived', name: 'Archived page', spaceId: work.id, archivedAt: 1 }
-                ]
-            });
-            await chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: tabs['back-pin'].id });
-        }, base);
+                await chrome.runtime.sendMessage({ command: 'toggleSpacePin', tabId: tabs['back-pin'].id });
+            },
+            base,
+            PATHS
+        );
         await page.waitForFunction(
             async base => {
                 const { spaceTabSnapshot = [] } = await chrome.storage.local.get('spaceTabSnapshot');
