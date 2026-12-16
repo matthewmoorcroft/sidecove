@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A folder's right-click menu now opens even while the list redraws.** If the side panel redrew its list (a page finished loading, a bookmark changed, the panel had just opened) at the moment you right-clicked a folder, no menu opened and you had to right-click again. Now the menu opens either way, and its actions act on the folder as it is shown now. No new permissions.
 - **Behind the scenes: Undo after Delete Space also brings back a tab that was still loading.** Delete Space kept only the tabs that already had their page, so a tab you had just opened, still loading when you deleted the space, closed with it and did not come back on Undo. It now comes back too, like the others. Undo after Delete Space is new in this release, so you will not have met this. No new permissions.
 - **Behind the scenes: a test that a rollback keeps your data.** If a release ever has to be rolled back in the Chrome Web Store, Chrome installs the previous release's files as an update. A new end-to-end test does exactly that, from this build back to the latest release, and checks that spaces, folders, favorites, settings, Archived and each tab's space are all still there. You will not notice this. No new permissions.
 - **Behind the scenes: the duplicated-tab test with all windows shown is steady.** It duplicated a tab before its page had loaded, and Chrome then makes a copy with no address at all, so the copy's row had none to show. The test now lets the page load first. You will not notice this; Sidecove itself is unchanged.
