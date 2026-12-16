@@ -1,7 +1,8 @@
+import { createServer } from 'node:http';
 import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
 
 // Delete Folder and Delete Space offer Undo, which brings back what they removed.
-let browser, page;
+let browser, page, server, base;
 
 const request = (action, args = {}) =>
     page.evaluate(
@@ -20,6 +21,15 @@ const pressUndo = async text => {
 };
 
 beforeAll(async () => {
+    // /slow answers after 8 seconds, so a tab opened on it is still loading, with no address yet.
+    server = createServer((req, res) => {
+        res.setHeader('Content-Type', 'text/html');
+        const reply = () => res.end(`<title>${req.url}</title>`);
+        if (req.url.startsWith('/slow')) setTimeout(reply, 8000);
+        else reply();
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
     const launched = await launchBrowserWithExtension();
     browser = launched.browser;
     page = await openSidebar(browser, launched.extensionId);
@@ -27,6 +37,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
     await browser?.close();
+    if (server) await new Promise(resolve => server.close(resolve));
 });
 
 test('Undo after Delete Folder brings the folder back in its place, with its favorites and its icon', async () => {
@@ -77,7 +88,7 @@ test('Undo after Delete Folder brings the folder back in its place, with its fav
     await page.waitForSelector(`.space.active .folder .folder-title`);
 });
 
-test('Undo after Delete Space brings the space back with its id, its favorites and its open tabs', async () => {
+test('Undo after Delete Space brings the space back with its id, its favorites and its open tabs, also one still loading', async () => {
     const { spaceId } = await page.evaluate(async () => {
         const [first] = (await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' })).spaces;
         const [folder] = await chrome.bookmarks.get(first.bookmarkFolderId);
@@ -91,11 +102,15 @@ test('Undo after Delete Space brings the space back with its id, its favorites a
         }
         throw new Error('The new space did not appear');
     });
-    const openTab = await page.evaluate(async spaceId => {
-        const tab = await chrome.tabs.create({ url: 'https://example.com/#space-tab', active: false });
-        await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: tab.id, spaceId });
-        return tab.id;
-    }, spaceId);
+    const openTab = await page.evaluate(
+        async (spaceId, url) => {
+            const tab = await chrome.tabs.create({ url, active: false });
+            await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'assign', tabId: tab.id, spaceId });
+            return tab.id;
+        },
+        spaceId,
+        `${base}/slow#space-tab`
+    );
     await page.reload();
     // Delete closes the tabs the panel lists for the space, so let the panel finish loading
     // them first; the button is drawn a moment before that.
@@ -134,13 +149,13 @@ test('Undo after Delete Space brings the space back with its id, its favorites a
         const [folder] = await chrome.bookmarks.get(space.bookmarkFolderId);
         const favorites = (await chrome.bookmarks.getChildren(folder.id)).map(n => n.title);
         const [tab] = await Promise.all(space.temporaryTabs.map(tabId => chrome.tabs.get(tabId)));
-        return { name: space.name, folder: folder.title, favorites, url: tab.url };
+        return { name: space.name, folder: folder.title, favorites, url: tab.url || tab.pendingUrl };
     }, spaceId);
     expect(back).toEqual({
         name: 'Undo me',
         folder: 'Undo me',
         favorites: ['Kept favorite'],
-        url: 'https://example.com/#space-tab'
+        url: `${base}/slow#space-tab`
     });
     await page.waitForSelector(`.space.active[data-space-id="${spaceId}"]`);
 });
