@@ -1,5 +1,5 @@
 import { launchBrowserWithExtension, openSidebar } from './helpers/extension-helper.js';
-import { holdDragOver, finishHeldDrag } from './helpers/drag.js';
+import { dragOnto } from './helpers/drag.js';
 
 const pin = id => '#pinnedFavicons .pinned-favicon[data-tab-id="' + id + '"]';
 
@@ -24,10 +24,18 @@ test.each(['pin', 'regular tab'])('dropping a %s in row two previews and persist
         await page.waitForSelector(source, { timeout: 5000 });
         // Three columns with exact pixel centres, independent of the test viewport.
         await page.addStyleTag({ content: '#pinnedFavicons { grid-template-columns: repeat(3, 60px); }' });
-        await holdDragOver(page, source, pin(ids[3]), { holdMs: 0 });
-        const marker = await page.$eval('.drop-indicator-vertical', el => Number(el.dataset.tabId));
-        await finishHeldDrag(page);
-        expect(marker).toBe(ids[3]);
+        // Observe the preview without pausing between events: loading tabs can redraw the bar.
+        await page.evaluate(() => {
+            document.addEventListener(
+                'dragover',
+                () => {
+                    window.previewPin = document.querySelector('.drop-indicator-vertical')?.dataset.tabId;
+                },
+                { once: true }
+            );
+        });
+        await dragOnto(page, source, pin(ids[3]));
+        expect(await page.evaluate(() => Number(window.previewPin))).toBe(ids[3]);
         const expected = [...ids.slice(0, 4), ids[6], ids[4], ids[5]];
         await page.waitForFunction(
             async expected => {
