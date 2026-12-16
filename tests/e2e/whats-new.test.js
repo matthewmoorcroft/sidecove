@@ -58,11 +58,9 @@ test('an update after setup was finished opens the What’s new page once, not t
         const page = await target.page();
         await page.waitForSelector('#whats-new-notes li');
         expect(await page.$eval('#whats-new-title', el => el.textContent)).toBe(`What's new in ${updated}`);
-        // This version's notes have eleven headlines: the page shows the first five and points to the changelog for the rest.
-        expect(await page.$$eval('#whats-new-notes li', items => items.length)).toBe(5);
-        expect(await page.$eval('#whats-new-more', el => el.textContent)).toBe(
-            'And 6 more changes. See the full changelog'
-        );
+        // This version's notes have one headline, so the page lists it and only links to the changelog.
+        expect(await page.$$eval('#whats-new-notes li', items => items.length)).toBe(1);
+        expect(await page.$eval('#whats-new-more', el => el.textContent)).toBe('See the full changelog');
         // This version adds no shortcuts, so the page has no shortcut section.
         expect(await page.$eval('#whats-new-shortcuts', el => el.hidden)).toBe(true);
         expect(await page.$eval('#replay', el => el.getAttribute('href'))).toBe(

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.5.1
+
+A folder's right-click menu that opens every time. No new permissions.
+
+- **A folder's right-click menu now opens even while the list redraws.** If the side panel redrew its list (a page finished loading, a bookmark changed, the panel had just opened) at the moment you right-clicked a folder, no menu opened and you had to right-click again. Now the menu opens either way, and its actions act on the folder as it is shown now. This fix is listed under 1.5.0 too, but the 1.5.0 package in the Chrome Web Store was built just before it, so 1.5.1 brings it to everyone who installed from there. No new permissions.
+
 ## 1.5.0
 
 Undo after Delete Folder and Delete Space, Rename Folder in a folder's right-click menu, split view pairs that show as one block, and a short What's new page after an update instead of the whole setup guide. An update no longer acts like a browser restart, so tabs keep their spaces, names and favorite links. No new permissions.
