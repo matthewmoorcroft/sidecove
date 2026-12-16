@@ -1,4 +1,3 @@
-import { createServer } from 'node:http';
 import { openSidebar } from './helpers/extension-helper.js';
 import {
     cases,
@@ -9,9 +8,12 @@ import {
     installPrevious,
     launchUpdatable,
     manifestVersion,
+    pageServer,
     snapshot,
     updateVersion,
-    useUpgradeFolders
+    usePageServer,
+    useUpgradeFolders,
+    waitForFiledAgain
 } from './helpers/upgrade.js';
 
 // Chrome installs an extension update while the browser runs, once the service worker is idle;
@@ -22,17 +24,7 @@ import {
 // do: in Chrome for Testing it leaves an extension loaded with --load-extension unreachable.
 useUpgradeFolders();
 
-let server, base;
-beforeAll(async () => {
-    server = createServer((req, res) => {
-        res.setHeader('Content-Type', 'text/html');
-        res.setHeader('Connection', 'close');
-        res.end(`<title>Page ${req.url.slice(1)}</title>`);
-    });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    base = `http://127.0.0.1:${server.address().port}`;
-});
-afterAll(() => new Promise(resolve => server.close(resolve)));
+usePageServer();
 
 const PATHS = ['mid-home', 'mid-work', 'mid-pin'];
 
@@ -68,6 +60,7 @@ const layout = (page, base) =>
 test.each(cases)(
     'a profile from %s keeps its tabs, names, favorite links and archive when it updates while Chrome runs',
     async (_, previous) => {
+        const { base } = pageServer;
         installPrevious(previous);
         const { browser, extensionId } = await launchUpdatable();
         try {
@@ -155,18 +148,7 @@ test.each(cases)(
             // Today: each tab is filed again from its saved record, so it keeps its id, its space and
             // section, its custom name and its favorite link; spaces, favorites, settings and the
             // archive are unchanged.
-            await page.waitForFunction(
-                async (base, paths) => {
-                    const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
-                    const tabs = await Promise.all(paths.map(path => chrome.tabs.query({ url: `${base}/${path}` })));
-                    return tabs.every(
-                        ([tab]) => tab && spaces.some(s => s.temporaryTabs.concat(s.spaceBookmarks).includes(tab.id))
-                    );
-                },
-                { polling: 100, timeout: 15000 },
-                base,
-                PATHS
-            );
+            await waitForFiledAgain(page, base, PATHS);
             expect(await layout(page, base)).toEqual(before.tabs);
             expect(await snapshot(page)).toEqual(before.data);
         } finally {

@@ -5,6 +5,7 @@
 // `npm run test:e2e:local` sets it to the latest release and to 1.1.0. Without it, the current
 // build is installed first, relabelled as FALLBACK_PREVIOUS_VERSION.
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +95,39 @@ export function installBuild(from, version) {
     // worker; dropping the cache gives the same here. Settings and bookmarks live elsewhere.
     fs.rmSync(path.join(folders.profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
 }
+
+// A local server whose every path answers a small page titled after it, so tests need no network.
+// pageServer.base is its address once the file's beforeAll has run.
+export const pageServer = { base: null };
+
+export function usePageServer() {
+    let server;
+    beforeAll(async () => {
+        server = createServer((req, res) => {
+            res.setHeader('Content-Type', 'text/html');
+            res.setHeader('Connection', 'close');
+            res.end(`<title>Page ${req.url.slice(1)}</title>`);
+        });
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        pageServer.base = `http://127.0.0.1:${server.address().port}`;
+    });
+    afterAll(() => new Promise(resolve => server.close(resolve)));
+}
+
+// After an update the worker files each open tab again; waits until every page's tab is in a space.
+export const waitForFiledAgain = (page, base, paths) =>
+    page.waitForFunction(
+        async (base, paths) => {
+            const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
+            const tabs = await Promise.all(paths.map(path => chrome.tabs.query({ url: `${base}/${path}` })));
+            return tabs.every(
+                ([tab]) => tab && spaces.some(s => s.temporaryTabs.concat(s.spaceBookmarks).includes(tab.id))
+            );
+        },
+        { polling: 100, timeout: 15000 },
+        base,
+        paths
+    );
 
 // Chrome with the extension loaded through DevTools, so the test can load its folder again later.
 export async function launchUpdatable() {

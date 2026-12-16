@@ -1,4 +1,3 @@
-import { createServer } from 'node:http';
 import { openSidebar } from './helpers/extension-helper.js';
 import {
     createWorkSpace,
@@ -9,10 +8,13 @@ import {
     launchUpdatable,
     manifestVersion,
     newer,
+    pageServer,
     previousBuilds,
     snapshot,
     updateVersion,
-    useUpgradeFolders
+    usePageServer,
+    useUpgradeFolders,
+    waitForFiledAgain
 } from './helpers/upgrade.js';
 
 // A Chrome Web Store rollback publishes the previous release's files again under a higher version,
@@ -28,20 +30,10 @@ const latest = previousBuilds.reduce(
 const rollbackTo = latest || dist;
 const PATHS = ['back-home', 'back-work', 'back-pin'];
 
-let server, base;
-beforeAll(async () => {
-    server = createServer((req, res) => {
-        res.setHeader('Content-Type', 'text/html');
-        res.setHeader('Connection', 'close');
-        res.end(`<title>Page ${req.url.slice(1)}</title>`);
-    });
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    base = `http://127.0.0.1:${server.address().port}`;
-});
-afterAll(() => new Promise(resolve => server.close(resolve)));
+usePageServer();
 
 // Which space and section each page's tab is in.
-const placed = page =>
+const placed = (page, base) =>
     page.evaluate(
         async (base, paths) => {
             const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
@@ -61,6 +53,7 @@ const placed = page =>
     );
 
 test(`rolling back to ${manifestVersion(rollbackTo)} keeps spaces, folders, favorites, settings, the archive and each tab's space`, async () => {
+    const { base } = pageServer;
     install(dist);
     const { browser, extensionId } = await launchUpdatable();
     try {
@@ -112,7 +105,7 @@ test(`rolling back to ${manifestVersion(rollbackTo)} keeps spaces, folders, favo
             { polling: 100, timeout: 15000 },
             base
         );
-        const before = { data: await snapshot(page), tabs: await placed(page) };
+        const before = { data: await snapshot(page), tabs: await placed(page, base) };
         expect(before.tabs).toEqual({
             'back-home': { space: expect.any(String), section: 'temporaryTabs' },
             'back-work': { space: 'Work', section: 'temporaryTabs' },
@@ -130,19 +123,8 @@ test(`rolling back to ${manifestVersion(rollbackTo)} keeps spaces, folders, favo
             version
         );
         // Each page's tab is filed again before the comparison.
-        await page.waitForFunction(
-            async (base, paths) => {
-                const { spaces } = await chrome.runtime.sendMessage({ type: 'spaceStore', action: 'get' });
-                const tabs = await Promise.all(paths.map(path => chrome.tabs.query({ url: `${base}/${path}` })));
-                return tabs.every(
-                    ([tab]) => tab && spaces.some(s => s.temporaryTabs.concat(s.spaceBookmarks).includes(tab.id))
-                );
-            },
-            { polling: 100, timeout: 15000 },
-            base,
-            PATHS
-        );
-        expect(await placed(page)).toEqual(before.tabs);
+        await waitForFiledAgain(page, base, PATHS);
+        expect(await placed(page, base)).toEqual(before.tabs);
         expect(await snapshot(page)).toEqual(before.data);
     } finally {
         await browser.close();
