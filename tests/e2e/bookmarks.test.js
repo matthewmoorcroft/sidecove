@@ -1699,7 +1699,6 @@ describe('Bookmarks and Pinned Tabs', () => {
             }
         });
 
-        // A redraw while the menu was being built left its row without a parent, and no menu opened.
         test('A folder menu still opens when the list redraws while it is being built', async () => {
             try {
                 const [id, neighbour] = await createFolders(['Redraw fixture', 'Redraw fixture neighbour']);
