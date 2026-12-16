@@ -328,7 +328,6 @@ const updatePinnedFavicons = createPinnedFavorites({
     getActiveSpaceId: () => activeSpaceId,
     clearAllActiveStates,
     clearSelection,
-    getDragAfterElementFavicon,
     getDropPosition,
     showDropIndicator,
     hideAllDropIndicators
@@ -1365,14 +1364,6 @@ function getDragAfterElementTabs(container, y) {
         axis: 'y',
         selector: TAB_ROW_SELECTOR,
         placeholderSelector: ':scope > .tab-placeholder'
-    });
-}
-
-function getDragAfterElementFavicon(container, x) {
-    return getDragAfterElement(container, x, {
-        axis: 'x',
-        selector: '.pinned-favicon:not(.dragging)',
-        placeholderSelector: '.pinned-placeholder-container'
     });
 }
 
