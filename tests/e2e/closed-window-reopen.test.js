@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { launchBrowserWithExtension, openSidebar, createSpace } from './helpers/extension-helper.js';
 
 // Closing a window while another stays open reopens each of its ordinary tabs as a tab in the
@@ -262,7 +263,7 @@ describe('closing a window while another stays open', () => {
 // A second, test-only extension closes and restores windows, so Sidecove's worker is woken only by
 // Chrome's own events, as when a person clicks the close button or presses Cmd+Shift+T.
 const HELPER_ID = 'fmhbppfaincogejkedjpkopgfeakmiie';
-const helperPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'fixtures/window-helper');
+const helperPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/window-helper');
 
 describe('closing a window that shows another space', () => {
     let browser, extensionId, page, helper, d, mainWindowId, workId, homeId;
@@ -643,7 +644,7 @@ describe('closing a window that shows another space', () => {
 // Restarting Chrome brings each page back once. The profile is reused, as a restart does, with
 // "continue where you left off".
 describe('restarting Chrome', () => {
-    const dist = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../dist');
+    const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist');
     let profileDir;
 
     beforeEach(() => {
