@@ -8,12 +8,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer';
 
 export const FALLBACK_PREVIOUS_VERSION = '1.1.0';
 export const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../dist');
 export const manifestVersion = dir => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).version;
 const currentVersion = manifestVersion(dist);
-const previousBuilds = (process.env.SIDECOVE_PREVIOUS_BUILD || '').split(path.delimiter).filter(Boolean);
+export const previousBuilds = (process.env.SIDECOVE_PREVIOUS_BUILD || '').split(path.delimiter).filter(Boolean);
 // CI always provides real release builds; relabelling the current build there would hide a broken setup.
 if (!previousBuilds.length && process.env.CI) {
     throw new Error('SIDECOVE_PREVIOUS_BUILD is empty in CI: the workflow did not build any earlier release.');
@@ -82,12 +83,32 @@ export function install(from, version = null) {
 export const installPrevious = previous => install(previous || dist, previous ? null : FALLBACK_PREVIOUS_VERSION);
 
 // Puts this build in place of the previous one, as an update.
-export function installUpdate(version) {
-    install(dist, version);
+export const installUpdate = version => installBuild(dist, version);
+
+// Puts any build's files in place as an update to the given version. A store rollback is this:
+// an earlier build under a higher version.
+export function installBuild(from, version) {
+    install(from, version);
     // Chrome keeps the service worker it cached for the profile when an unpacked folder is
     // replaced, so the new background code would not run. A store update installs the new
     // worker; dropping the cache gives the same here. Settings and bookmarks live elsewhere.
     fs.rmSync(path.join(folders.profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
+}
+
+// Chrome with the extension loaded through DevTools, so the test can load its folder again later.
+export async function launchUpdatable() {
+    const browser = await puppeteer.launch({
+        headless: process.env.HEADED === 'true' || process.env.DEBUG === 'true' ? false : 'new',
+        pipe: true,
+        enableExtensions: [folders.extensionDir],
+        userDataDir: folders.profileDir,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--window-size=1920,1080']
+    });
+    const worker = await browser.waitForTarget(
+        target => target.type() === 'service_worker' && target.url().endsWith('/background.js'),
+        { timeout: 20000 }
+    );
+    return { browser, extensionId: new URL(worker.url()).host };
 }
 
 // Makes a space called Work in the panel, in a way every release's panel supports.
